@@ -20,7 +20,13 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
@@ -33,6 +39,7 @@ import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.AppDivider
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
+import com.v2ray.ang.ui.mobile.main.MainAction
 
 enum class MainDestination(@DrawableRes val iconRes: Int, @StringRes val labelRes: Int) {
     Subscriptions(R.drawable.ic_subscriptions_24dp, R.string.title_sub_setting),
@@ -64,8 +71,25 @@ internal val drawerItems = primaryDrawerItems + listOf(
 )
 
 @Composable
-fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) -> Unit) {
+fun MainDrawerContent(
+    drawerState: DrawerState,
+    onNavigate: (MainDestination) -> Unit,
+    onAction: (MainAction) -> Unit = {},
+    onClearData: () -> Unit = {}
+) {
     val drawerScrollState = rememberScrollState()
+    var showOnlineUpdateInfo by remember { mutableStateOf(false) }
+
+    if (showOnlineUpdateInfo) {
+        AlertDialog(
+            onDismissRequest = { showOnlineUpdateInfo = false },
+            title = { Text("Online Update") },
+            text = { Text("Online Update is not set up yet. The config link has not been added to the app.") },
+            confirmButton = {
+                TextButton(onClick = { showOnlineUpdateInfo = false }) { Text("OK") }
+            }
+        )
+    }
 
     ModalDrawerSheet(
         drawerState = drawerState,
@@ -107,6 +131,40 @@ fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) ->
                     )
                 }
             }
+            Text(
+                text = "Dashboard",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp)
+            )
+            NavigationDrawerItem(
+                label = { Text("Online Update") },
+                selected = false,
+                onClick = { showOnlineUpdateInfo = true },
+                icon = { Icon(painterResource(R.drawable.ic_cloud_download_24dp), contentDescription = null) },
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+            )
+            NavigationDrawerItem(
+                label = { Text("Clipboard Update") },
+                selected = false,
+                onClick = { onAction(MainAction.ImportClipboard) },
+                icon = { Icon(painterResource(R.drawable.ic_refresh_24dp), contentDescription = null) },
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+            )
+            NavigationDrawerItem(
+                label = { Text("Offline Update") },
+                selected = false,
+                onClick = { onAction(MainAction.ImportConfigLocal) },
+                icon = { Icon(painterResource(R.drawable.ic_file_24dp), contentDescription = null) },
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+            )
+            NavigationDrawerItem(
+                label = { Text("Clear Data") },
+                selected = false,
+                onClick = onClearData,
+                icon = { Icon(painterResource(R.drawable.ic_delete_24dp), contentDescription = null) },
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+            )
+            AppDivider()
             drawerItems.forEachIndexed { index, item ->
                 if (index == primaryDrawerItems.size) AppDivider()
                 NavigationDrawerItem(
@@ -117,6 +175,14 @@ fun MainDrawerContent(drawerState: DrawerState, onNavigate: (MainDestination) ->
                     modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
                 )
             }
+            AppDivider()
+            NavigationDrawerItem(
+                label = { Text("Exit") },
+                selected = false,
+                onClick = { onAction(MainAction.Exit) },
+                icon = { Icon(painterResource(R.drawable.ic_power_24dp), contentDescription = null) },
+                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+            )
         }
     }
 }
