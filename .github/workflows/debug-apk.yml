@@ -7,7 +7,7 @@ on:
       - sevennet-ui
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-debug:
@@ -99,3 +99,17 @@ jobs:
         name: debug-apks
         path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/*/debug/*.apk
         if-no-files-found: error
+
+    - name: Publish debug release
+      if: ${{ success() }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        APK=$(find ${{ github.workspace }}/V2rayNG/app/build/outputs/apk -name '*arm64*.apk' | head -n 1)
+        echo "Publishing $APK"
+        gh release create "debug-${{ github.run_number }}" "$APK" \
+          --repo "${{ github.repository }}" \
+          --target "${{ github.sha }}" \
+          --title "Debug build ${{ github.run_number }}" \
+          --notes "Debug APK from branch sevennet-ui, commit ${{ github.sha }}." \
+          --prerelease
