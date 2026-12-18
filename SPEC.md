@@ -1,0 +1,61 @@
+# VPN App Spec — v2rayNG with 7NET-style UI
+
+Decided with Tharuka, 2026-12-18.
+
+## Approach
+Fork v2rayNG (GPL-3.0; source must be published if distributed).
+Keep engine, VPN service, profile storage and config handling exactly as v2rayNG.
+Replace only the UI with a 7NET-style layout. Own name/logo/colors — do not copy 7NET branding/assets.
+Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet-ui`.
+
+## Screens
+- **Home**: big circular power button, Connected/Disconnected, timer,
+  selected config name (Network row), download/upload totals, config version + last update time.
+  No server/country list.
+- **Network list**: the v2rayNG imported-config list, restyled 7NET-style
+  (search bar, radio-button rows, protocol + ping shown).
+  Items work exactly as in v2rayNG: tap to select, power button connects the selected one,
+  edit/delete/share, ping test, switching while connected reconnects.
+- **Dashboard** (drawer): Dark theme, V2Ray Settings, Custom DNS,
+  Online Update, Offline Update, Clipboard Update, Clear Data, Logs, Exit.
+  Import options live here, not on the network list. No QR/manual/subscription UI for the user
+  (final call on Offline/Clipboard still open — Online Update confirmed).
+
+## Online Update (confirmed 2026-12-18)
+- Dashboard button fetches the config list from a fixed link baked into the app;
+  user never enters a subscription URL.
+- Underneath: v2rayNG subscription machinery
+  (`SubscriptionUpdateViewModel`, `AngConfigManager.updateConfigViaSub`) with one seeded subscription.
+- Only the online-fetched configs are replaced; clipboard-imported configs are untouched.
+- On failure (no internet / bad link) existing configs stay — never wipe on a failed update.
+- Home shows config version + last successful update time.
+- Note: the baked-in link can be extracted from the APK, so those configs are not secret.
+
+## Code map (upstream, Compose UI)
+- `ui/mobile/main/component/MainScreen.kt` — main screen composition
+- `MainDrawer.kt` — becomes Dashboard
+- `MainServerPager.kt` — becomes Network list
+- `MainImportMenu.kt` — import options to move into Dashboard
+- `MainBottomBar.kt`, `MainTopBar.kt` — home power button / status area
+- `vm/SubscriptionUpdateViewModel.kt` — Online Update engine
+- `app/build.gradle.kts` — applicationId `com.v2ray.ang` to change; minSdk 24, targetSdk 37
+
+## Still needed from Tharuka
+- App name (+ logo/colors if he has a preference) — he said 2026-12-18 he will provide name + link himself.
+- Online Update config link.
+
+## Where the work happens (decided 2026-12-18)
+- ALL app work inside GitHub, including coding (Tharuka, 2026-12-18): edits are made as
+  commits in the fork via GitHub, APK built with GitHub Actions.
+  NOT Codespaces — Tharuka confirmed commit + Actions on 2026-12-18 after the difference
+  was explained (Muse has no Codespace access).
+  No local coding, no local JDK/Android SDK, no VM disk pressure.
+  The local inspection clone was deleted 2026-12-18; this spec moves into the repo
+  as an early commit once the fork exists.
+- Fresh fork chosen 2026-12-18 (not the existing `EasyVPN-7Net-New` repo).
+- Account: **niriellagedilrukshi-crypto** (Tharuka's final choice 2026-12-18; it is also the
+  connector default). The other connected account tharukanavod12345678-dev had GitHub Actions
+  disabled as of 2026-12-15, support ticket pending then.
+- Fork created by Tharuka 2026-12-18: niriellagedilrukshi-crypto/v2rayNG, access verified.
+  Debug APK builds run from `.github/workflows/debug-apk.yml` (no signing secrets needed);
+  upstream `build.yml` release build needs keystore secrets and is not used yet.
