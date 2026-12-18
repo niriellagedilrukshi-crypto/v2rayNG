@@ -59,3 +59,8 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 - Fork created by Tharuka 2026-12-18: niriellagedilrukshi-crypto/v2rayNG, access verified.
   Debug APK builds run from `.github/workflows/debug-apk.yml` (no signing secrets needed);
   upstream `build.yml` release build needs keystore secrets and is not used yet.
+
+
+## Signing note
+
+`V2rayNG/app/debug.keystore` is a DEBUG-ONLY key committed on purpose so every CI debug build is signed with the same key and updates install in place. It is not a release key. Create a real, private release keystore (kept out of the repo) before any distribution.
