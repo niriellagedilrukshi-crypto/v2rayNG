@@ -38,7 +38,10 @@ fun MainTopBar(
     onSearchToggle: (Boolean) -> Unit,
     onMenuClick: () -> Unit,
     onAction: (MainAction) -> Unit,
-    onMoreMenuAction: (MainMoreMenuAction) -> Unit
+    onMoreMenuAction: (MainMoreMenuAction) -> Unit,
+    title: String? = null,
+    showListActions: Boolean = true,
+    onBackToHome: (() -> Unit)? = null
 ) {
     var showImportMenu by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -49,7 +52,7 @@ fun MainTopBar(
     val maxMenuHeight = LocalConfiguration.current.screenHeightDp.dp - statusBarHeight - navBarHeight - 20.dp
 
     AppTopBar(
-        title = stringResource(R.string.title_server),
+        title = title ?: stringResource(R.string.app_name),
         onBackClick = {},
         isLoading = isLoading,
         isSearchActive = showSearch,
@@ -62,6 +65,10 @@ fun MainTopBar(
                 IconButton(onClick = onSearchClose) {
                     Icon(painterResource(R.drawable.ic_arrow_back_24dp), contentDescription = stringResource(R.string.acc_back))
                 }
+            } else if (onBackToHome != null) {
+                IconButton(onClick = onBackToHome) {
+                    Icon(painterResource(R.drawable.ic_arrow_back_24dp), contentDescription = stringResource(R.string.acc_back))
+                }
             } else {
                 IconButton(onClick = onMenuClick) {
                     Icon(painterResource(R.drawable.ic_menu_24dp), contentDescription = stringResource(R.string.acc_open_menu))
@@ -69,6 +76,7 @@ fun MainTopBar(
             }
         },
         actions = {
+          if (showListActions) {
             if (!showSearch) {
                 IconButton(onClick = { onSearchToggle(true) }) {
                     Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = stringResource(R.string.acc_search))
@@ -114,6 +122,7 @@ fun MainTopBar(
                     }
                 }
             }
+          }
         }
     )
 }
