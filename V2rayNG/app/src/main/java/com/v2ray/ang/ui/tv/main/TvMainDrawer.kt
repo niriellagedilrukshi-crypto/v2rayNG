@@ -59,7 +59,6 @@ import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.ui.mobile.main.component.MainDestination
 import com.v2ray.ang.ui.mobile.main.component.drawerItems
-import com.v2ray.ang.ui.mobile.main.component.primaryDrawerItems
 import com.v2ray.ang.ui.tv.compose.dpadLogicalHorizontalNavigation
 import com.v2ray.ang.ui.tv.compose.dpadVerticalFocusNavigation
 import com.v2ray.ang.ui.tv.compose.requestFocusWhenReady
@@ -198,12 +197,7 @@ private fun NavigationDrawerScope.TvMainDrawerContent(
                 }
             }
 
-            drawerItems.forEachIndexed { index, item ->
-                if (index == primaryDrawerItems.size) {
-                    AppDivider(modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp))
-                }
+            drawerItems.forEach { item ->
                 TvListItem(
                     selected = false,
                     onClick = { onNavigate(item) },
