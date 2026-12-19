@@ -41,7 +41,13 @@ import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.colorFabActive
 import com.v2ray.ang.ui.mobile.compose.colorFabInactiveDark
 import com.v2ray.ang.ui.mobile.compose.colorFabInactiveLight
+import com.v2ray.ang.dto.UrlContentRequest
+import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.util.HttpUtil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -58,6 +64,8 @@ fun MainHome(
     isDarkTheme: Boolean,
     selectedName: String?,
     selectedProtocol: String?,
+    selectedPingMillis: Long = 0L,
+    configInfoText: String = "Config: \u2014",
     onAction: (MainAction) -> Unit,
     onOpenNetworkList: () -> Unit,
     modifier: Modifier = Modifier
@@ -89,6 +97,43 @@ fun MainHome(
         }
     }
 
+    // Public IP/country through the tunnel (via the local HTTP proxy, since the
+    // app itself is excluded from the VPN). Cached for the session, fails silently.
+    var ipInfoText by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    LaunchedEffect(isRunning) {
+        if (!isRunning) {
+            ipInfoText = null
+            return@LaunchedEffect
+        }
+        delay(2000)
+        val fetched = withContext(Dispatchers.IO) {
+            try {
+                val body = HttpUtil.getUrlContent(
+                    UrlContentRequest(
+                        url = "https://ipapi.co/json/",
+                        timeout = 8000,
+                        httpPort = SettingsManager.getHttpPort(),
+                        proxyUsername = SettingsManager.getSocksUsername(),
+                        proxyPassword = SettingsManager.getSocksPassword()
+                    )
+                )
+                if (body.isNullOrBlank()) null else {
+                    val json = JSONObject(body)
+                    val ip = json.optString("ip")
+                    val country = json.optString("country_name")
+                    when {
+                        ip.isBlank() -> null
+                        country.isBlank() -> ip
+                        else -> "$ip \u00b7 $country"
+                    }
+                }
+            } catch (e: Exception) {
+                null
+            }
+        }
+        if (fetched != null) ipInfoText = fetched
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -116,6 +161,17 @@ fun MainHome(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (isRunning) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = ipInfoText ?: "IP: \u2014",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -175,6 +231,15 @@ fun MainHome(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (selectedPingMillis != 0L) {
+                        Text(
+                            text = if (selectedPingMillis > 0) "Ping: ${selectedPingMillis} ms" else "Ping: timeout",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     if (!selectedProtocol.isNullOrBlank()) {
                         Text(
                             text = selectedProtocol,
@@ -222,6 +287,15 @@ fun MainHome(
                 )
             }
         }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = configInfoText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

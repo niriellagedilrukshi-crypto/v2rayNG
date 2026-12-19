@@ -28,7 +28,7 @@ class CheckUpdateViewModel(application: Application) : BaseViewModel(application
 
     val versionText: String by lazy {
         val libVersion = CoreNativeManager.getLibVersion()
-        "v${BuildConfig.VERSION_NAME} ($libVersion)"
+        "v${BuildConfig.VERSION_NAME} Build ${BuildConfig.BUILD_NUMBER} ($libVersion)"
     }
 
     fun toggleCheckPreRelease(enabled: Boolean) {

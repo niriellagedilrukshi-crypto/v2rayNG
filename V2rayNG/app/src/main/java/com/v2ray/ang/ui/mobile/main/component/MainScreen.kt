@@ -39,7 +39,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
-import com.v2ray.ang.ui.mobile.compose.QRCodeDialog
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.vm.MainViewModel
@@ -71,6 +70,23 @@ fun MainScreen(
     val selectedProfile = remember(selectedGuid, groups) {
         selectedGuid?.let { MmkvManager.decodeServerConfig(it) }
     }
+    val selectedPingMillis = remember(selectedGuid, groups) {
+        selectedGuid?.let { MmkvManager.decodeServerAffiliationInfo(it)?.testDelayMillis } ?: 0L
+    }
+    // Filled by Online Update in Phase 2; placeholder until then.
+    val configInfoText = remember {
+        val version = MmkvManager.decodeSettingsString("online_update_config_version")
+        val updatedAt = MmkvManager.decodeSettingsLong("online_update_last_time", 0L)
+        when {
+            version.isNullOrBlank() && updatedAt <= 0L -> "Config: \u2014"
+            updatedAt > 0L -> {
+                val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                "Config: " + (version?.takeIf { it.isNotBlank() } ?: "\u2014") +
+                    " \u00b7 Updated " + fmt.format(java.util.Date(updatedAt))
+            }
+            else -> "Config: $version"
+        }
+    }
     val searchQuery = uiState.searchQuery
     var showDelAllConfirm by remember { mutableStateOf(false) }
     var showDelDuplicateConfirm by remember { mutableStateOf(false) }
@@ -80,7 +96,6 @@ fun MainScreen(
         mutableStateOf<ServerDeleteTarget?>(null)
     }
 
-    var shareTarget by remember { mutableStateOf<Triple<String, ProfileItem, Boolean>?>(null) }
     val removeServer: (String, String) -> Unit = { guid, profileName ->
         if (confirmRemove) {
             showRemoveConfirm = ServerDeleteTarget(guid, profileName)
@@ -104,8 +119,6 @@ fun MainScreen(
     }
 
     val latestGroups by rememberUpdatedState(groups)
-    // Height of the floating connection bar, so the server lists can scroll clear of it.
-    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }
@@ -133,20 +146,6 @@ fun MainScreen(
         onConfirmRemove = { guid -> showRemoveConfirm = null; onAction(MainAction.RemoveServer(guid)) }
     )
 
-    if (shareTarget != null) {
-        val (guid, profile, more) = shareTarget!!
-        ShareMethodDialog(
-            guid = guid,
-            profile = profile,
-            more = more,
-            onDismiss = { shareTarget = null },
-            onAction = onAction,
-            onRemove = removeServer,
-        )
-    }
-    if (shareQRCodeBitmap != null) {
-        QRCodeDialog(bitmap = shareQRCodeBitmap, onDismiss = { onAction(MainAction.DismissQRCodeDialog) })
-    }
     if (showSubscriptionUpdateDialog) {
         SubscriptionUpdateDialog(
             onLoadingStateChanged = { loading -> mainViewModel.setLoading(loading) },
@@ -216,7 +215,6 @@ fun MainScreen(
             floatingActionButton = {},
         ) { innerPadding ->
             val layoutDirection = LocalLayoutDirection.current
-            val bottomBarHeight = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
 
             Box(Modifier.fillMaxSize()) {
                 if (!showNetworkList) {
@@ -226,6 +224,8 @@ fun MainScreen(
                         isDarkTheme = isDarkTheme,
                         selectedName = selectedProfile?.remarks,
                         selectedProtocol = selectedProfile?.configType?.name,
+                        selectedPingMillis = selectedPingMillis,
+                        configInfoText = configInfoText,
                         onAction = onAction,
                         onOpenNetworkList = { showNetworkList = true },
                         modifier = Modifier.padding(innerPadding)
@@ -234,7 +234,6 @@ fun MainScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            // No bottom padding: the lists run behind the floating connection bar.
                             .padding(
                                 start = innerPadding.calculateStartPadding(layoutDirection),
                                 top = innerPadding.calculateTopPadding(),
@@ -250,22 +249,6 @@ fun MainScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         )
-                        if (groups.size > 1) {
-                            GroupTabBar(
-                                groups = groups,
-                                selectedTabIndex = pagerState.currentPage.coerceIn(0, groups.lastIndex),
-                                mainViewModel = mainViewModel,
-                                onTabClick = { targetIndex ->
-                                    scope.launch {
-                                        pagerState.navigateToPageOptimized(
-                                            targetPage = targetIndex,
-                                            animateAdjacentPage = true
-                                        )
-                                    }
-                                }
-                            )
-                        }
-
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.fillMaxSize(),
@@ -283,32 +266,19 @@ fun MainScreen(
                                 doubleColumnDisplay = doubleColumnDisplay,
                                 searchQuery = searchQuery,
                                 onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
-                                onShareServer = { guid, profile ->
-                                    shareTarget = Triple(guid, profile, false)
-                                },
-                                onMoreServer = { guid, profile ->
-                                    shareTarget = Triple(guid, profile, true)
-                                },
+                                onShareServer = { _, _ -> },
+                                onMoreServer = { _, _ -> },
                                 onRemoveServer = removeServer,
                                 contentPadding = PaddingValues(
                                     start = 0.dp,
                                     top = 0.dp,
                                     end = 0.dp,
-                                    bottom = bottomBarHeight + 8.dp
+                                    bottom = 8.dp
                                 )
                             )
                         }
                     }
                 }
-                if (showNetworkList) MainBottomBar(
-                    displayText = displayText,
-                    isRunning = isRunning,
-                    isDarkTheme = isDarkTheme,
-                    onAction = onAction,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .onSizeChanged { bottomBarHeightPx = it.height }
-                )
             }
         }
     }

@@ -1,106 +1,70 @@
 package com.v2ray.ang.handler
 
-import android.os.Build
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.dto.GitHubRelease
 import com.v2ray.ang.dto.UrlContentRequest
-import com.v2ray.ang.extension.concatUrl
 import com.v2ray.ang.util.HttpUtil
 import com.v2ray.ang.util.JsonUtil
 import com.v2ray.ang.util.LogUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/**
+ * Checks OUR GitHub Releases (debug-N prereleases) instead of upstream
+ * v2rayNG. The running build number is embedded at build time
+ * (BuildConfig.BUILD_NUMBER, fed from the Actions run number; 0 locally).
+ */
 object UpdateCheckerManager {
-    suspend fun checkForUpdate(includePreRelease: Boolean = false): CheckUpdateResult = withContext(Dispatchers.IO) {
-        val url = if (includePreRelease) {
-            AppConfig.APP_API_URL
-        } else {
-            AppConfig.APP_API_URL.concatUrl("latest")
-        }
-
-        val proxyUsername = SettingsManager.getSocksUsername()
-        val proxyPassword = SettingsManager.getSocksPassword()
+    suspend fun checkForUpdate(includePreRelease: Boolean = true): CheckUpdateResult = withContext(Dispatchers.IO) {
+        val url = AppConfig.APP_API_URL + "?per_page=20"
 
         var response = HttpUtil.getUrlContent(
-            UrlContentRequest(
-                url = url,
-                timeout = 5000
-            )
+            UrlContentRequest(url = url, timeout = 8000)
         )
         if (response.isNullOrEmpty()) {
-            val httpPort = SettingsManager.getHttpPort()
             response = HttpUtil.getUrlContent(
                 UrlContentRequest(
                     url = url,
-                    timeout = 5000,
-                    httpPort = httpPort,
-                    proxyUsername = proxyUsername,
-                    proxyPassword = proxyPassword
+                    timeout = 8000,
+                    httpPort = SettingsManager.getHttpPort(),
+                    proxyUsername = SettingsManager.getSocksUsername(),
+                    proxyPassword = SettingsManager.getSocksPassword()
                 )
-            )
-                ?: throw IllegalStateException("Failed to get response")
+            ) ?: throw IllegalStateException("Failed to get response")
         }
 
-        val latestRelease = if (includePreRelease) {
-            JsonUtil.fromJsonSafe(response, Array<GitHubRelease>::class.java)
-                ?.firstOrNull()
-                ?: throw IllegalStateException("No pre-release found")
-        } else {
-            JsonUtil.fromJsonSafe(response, GitHubRelease::class.java)
-        }
-        if (latestRelease == null) {
-            return@withContext CheckUpdateResult(hasUpdate = false)
-        }
+        val releases = JsonUtil.fromJsonSafe(response, Array<GitHubRelease>::class.java)
+            ?: throw IllegalStateException("Failed to parse releases")
 
-        val latestVersion = latestRelease.tagName.removePrefix("v")
+        val latest = releases
+            .mapNotNull { release ->
+                val number = release.tagName.removePrefix("debug-").toIntOrNull()
+                if (release.tagName.startsWith("debug-") && number != null) number to release else null
+            }
+            .maxByOrNull { it.first }
+            ?: return@withContext CheckUpdateResult(hasUpdate = false)
+
+        val (latestBuild, latestRelease) = latest
         LogUtil.i(
             AppConfig.TAG,
-            "Found new version: $latestVersion (current: ${BuildConfig.VERSION_NAME})"
+            "Latest build: $latestBuild (current: ${BuildConfig.BUILD_NUMBER})"
         )
 
-        return@withContext if (compareVersions(latestVersion, BuildConfig.VERSION_NAME) > 0) {
-            val downloadUrl = getDownloadUrl(latestRelease, Build.SUPPORTED_ABIS[0])
+        if (latestBuild > BuildConfig.BUILD_NUMBER) {
+            val asset = latestRelease.assets.firstOrNull {
+                it.name.contains("fdroid", true) && it.name.contains("arm64", true)
+            } ?: latestRelease.assets.firstOrNull { it.name.endsWith(".apk", true) }
             CheckUpdateResult(
                 hasUpdate = true,
-                latestVersion = latestVersion,
+                latestVersion = "Build $latestBuild",
                 releaseNotes = latestRelease.body,
-                downloadUrl = downloadUrl,
+                downloadUrl = asset?.browserDownloadUrl,
                 isPreRelease = latestRelease.prerelease
             )
         } else {
             CheckUpdateResult(hasUpdate = false)
         }
-    }
-
-    private fun compareVersions(version1: String, version2: String): Int {
-        val v1 = version1.split(".")
-        val v2 = version2.split(".")
-
-        for (i in 0 until maxOf(v1.size, v2.size)) {
-            val num1 = if (i < v1.size) v1[i].toInt() else 0
-            val num2 = if (i < v2.size) v2[i].toInt() else 0
-            if (num1 != num2) return num1 - num2
-        }
-        return 0
-    }
-
-    private fun getDownloadUrl(release: GitHubRelease, abi: String): String {
-        val fDroid = "fdroid"
-
-        val assetsByAbi = release.assets.filter {
-            (it.name.contains(abi, true))
-        }
-
-        val asset = if (BuildConfig.APPLICATION_ID.contains(fDroid, ignoreCase = true)) {
-            assetsByAbi.firstOrNull { it.name.contains(fDroid) }
-        } else {
-            assetsByAbi.firstOrNull { !it.name.contains(fDroid) }
-        }
-
-        return asset?.browserDownloadUrl
-            ?: throw IllegalStateException("No compatible APK found")
     }
 }

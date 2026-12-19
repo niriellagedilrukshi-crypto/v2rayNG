@@ -154,6 +154,13 @@ androidComponents {
             "DISTRIBUTION",
             BuildConfigField("String", "\"$distribution\"", null)
         )
+        // CI passes -PBUILD_NUMBER=<Actions run number> so Check Update can
+        // compare against the latest debug-N GitHub Release. 0 for local builds.
+        val buildNumber = providers.gradleProperty("BUILD_NUMBER").orNull?.toIntOrNull() ?: 0
+        checkNotNull(variant.buildConfigFields).put(
+            "BUILD_NUMBER",
+            BuildConfigField("int", buildNumber.toString(), null)
+        )
         val distributionSuffix = if (isFdroid) "-fdroid" else ""
         val abiVersionCodes = mapOf(
             "armeabi-v7a" to 2, "arm64-v8a" to 1, "x86" to 4, "x86_64" to 3, "universal" to 0

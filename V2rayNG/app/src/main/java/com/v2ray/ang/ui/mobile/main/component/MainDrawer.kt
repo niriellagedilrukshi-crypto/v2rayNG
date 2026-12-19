@@ -54,20 +54,11 @@ enum class MainDestination(@DrawableRes val iconRes: Int, @StringRes val labelRe
     About(R.drawable.ic_about_24dp, R.string.title_about)
 }
 
-internal val primaryDrawerItems = listOf(
-    MainDestination.Subscriptions,
-    MainDestination.PerAppProxy,
-    MainDestination.Routing,
-    MainDestination.UserAssets,
-    MainDestination.Settings
-)
-
-internal val drawerItems = primaryDrawerItems + listOf(
-    MainDestination.Promotion,
-    MainDestination.Logcat,
+// Dashboard shows only these destinations; the rest of MainDestination is
+// kept in code but hidden from users (7NET-style cleanup).
+internal val drawerItems = listOf(
     MainDestination.CheckUpdate,
-    MainDestination.BackupRestore,
-    MainDestination.About
+    MainDestination.Logcat
 )
 
 @Composable
@@ -164,9 +155,7 @@ fun MainDrawerContent(
                 icon = { Icon(painterResource(R.drawable.ic_delete_24dp), contentDescription = null) },
                 modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
             )
-            AppDivider()
-            drawerItems.forEachIndexed { index, item ->
-                if (index == primaryDrawerItems.size) AppDivider()
+            drawerItems.forEach { item ->
                 NavigationDrawerItem(
                     label = { Text(stringResource(item.labelRes)) },
                     selected = false,

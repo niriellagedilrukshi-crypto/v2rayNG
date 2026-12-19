@@ -57,7 +57,16 @@ fun ImportMenuContent(onAction: (MainAction) -> Unit) = AppDropdownMenuItems(
 
 @Composable
 fun MoreMenuContent(onSelected: (MainMoreMenuAction) -> Unit) = AppDropdownMenuItems(
-    items = MainMoreMenuAction.entries,
+    // Delete/export/subscription actions are hidden from users; handlers stay in code.
+    items = MainMoreMenuAction.entries.filter {
+        it in setOf(
+            MainMoreMenuAction.RestartService,
+            MainMoreMenuAction.LocateSelected,
+            MainMoreMenuAction.SortByTestResults,
+            MainMoreMenuAction.TestAll,
+            MainMoreMenuAction.TestAllRealPing
+        )
+    },
     labelRes = { it.labelRes },
     onSelected = onSelected
 )

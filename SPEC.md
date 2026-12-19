@@ -77,3 +77,19 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 - Reason: configs whose SNI does not match the server certificate (e.g. SNI youtube.com)
   connect but pass no traffic until the fingerprint is pinned; users should not have to
   fetch it manually in the editor.
+
+## UI cleanup + Check Update (2026-12-19, approved by Tharuka)
+- Dashboard = Online Update, Clipboard Update, Offline Update, Clear Data,
+  Check Update, Logs, Exit only. Settings, Subscriptions, Routing, Per-App
+  Proxy, User Assets, Promotion, Backup/Restore, About, Translators hidden
+  (code kept). Network list: group tabs, floating connect bar, share/export
+  and delete entry points hidden; select/search/ping/import kept.
+- Check Update checks OUR GitHub Releases (debug-N), not upstream. Build
+  number embedded via -PBUILD_NUMBER=<Actions run number> into
+  BuildConfig.BUILD_NUMBER (0 locally).
+- Home shows selected config ping, public IP + country while connected
+  (fetched through the local HTTP proxy since the app bypasses its own VPN;
+  silent failure), and config version/last-update placeholder read from
+  MMKV keys online_update_config_version / online_update_last_time.
+- Deferred: auto Online Update check on app open, once Tharuka provides the
+  config link. Do not implement a fake check before then.
