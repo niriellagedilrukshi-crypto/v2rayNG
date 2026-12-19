@@ -149,7 +149,6 @@ fun GroupPagerPage(
     doubleColumnDisplay: Boolean,
     searchQuery: String,
     onSelectServer: (String) -> Unit,
-    onEditServer: (String, ProfileItem) -> Unit,
     onShareServer: (String, ProfileItem) -> Unit,
     onMoreServer: (String, ProfileItem) -> Unit,
     onRemoveServer: (String, String) -> Unit,
@@ -163,14 +162,12 @@ fun GroupPagerPage(
     val groupLocateTarget = locateTarget?.takeIf { it.groupId == groupId }
     val actions = remember(
         onSelectServer,
-        onEditServer,
         onShareServer,
         onMoreServer,
         onRemoveServer,
     ) {
         ServerRowActions(
             select = onSelectServer,
-            edit = onEditServer,
             share = onShareServer,
             more = onMoreServer,
             remove = onRemoveServer,
@@ -194,7 +191,6 @@ fun GroupPagerPage(
 
 private class ServerRowActions(
     val select: (String) -> Unit,
-    val edit: (String, ProfileItem) -> Unit,
     val share: (String, ProfileItem) -> Unit,
     val more: (String, ProfileItem) -> Unit,
     val remove: (String, String) -> Unit,
@@ -433,13 +429,6 @@ private fun ServerListItem(
                         Icon(
                             painterResource(R.drawable.ic_share_24dp),
                             stringResource(R.string.title_configuration_share),
-                            Modifier.size(24.dp)
-                        )
-                    }
-                    IconButton(onClick = { actions.edit(row.guid, row.profile) }, Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_edit_24dp),
-                            stringResource(R.string.acc_edit),
                             Modifier.size(24.dp)
                         )
                     }

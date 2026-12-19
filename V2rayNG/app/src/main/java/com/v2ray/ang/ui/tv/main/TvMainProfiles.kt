@@ -173,12 +173,12 @@ internal enum class ProfileRowAction(val icon: Int, val label: Int, val descript
     Delete(R.drawable.ic_delete_24dp, R.string.menu_item_del_config, R.string.acc_delete)
 }
 
-internal val singleColumnProfileActions = listOf(ProfileRowAction.Share, ProfileRowAction.Edit, ProfileRowAction.Delete)
+internal val singleColumnProfileActions = listOf(ProfileRowAction.Share, ProfileRowAction.Delete)
 internal val gridProfileActions = listOf(ProfileRowAction.More)
 
 internal fun profileReturnAction(action: ProfileRowAction, doubleColumn: Boolean): ProfileRowAction = when {
     doubleColumn -> ProfileRowAction.More
-    action == ProfileRowAction.More -> ProfileRowAction.Edit
+    action == ProfileRowAction.More || action == ProfileRowAction.Edit -> ProfileRowAction.Share
     else -> action
 }
 

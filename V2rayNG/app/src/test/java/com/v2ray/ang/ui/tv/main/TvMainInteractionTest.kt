@@ -46,11 +46,11 @@ class TvMainInteractionTest {
     @Test
     fun profileReturnKeepsTheActionOrUsesTheEquivalentInTheNewLayout() {
         assertEquals(ProfileRowAction.Share, profileReturnAction(ProfileRowAction.Share, doubleColumn = false))
-        assertEquals(ProfileRowAction.Edit, profileReturnAction(ProfileRowAction.Edit, doubleColumn = false))
+        assertEquals(ProfileRowAction.Share, profileReturnAction(ProfileRowAction.Edit, doubleColumn = false))
         assertEquals(ProfileRowAction.Delete, profileReturnAction(ProfileRowAction.Delete, doubleColumn = false))
         assertEquals(ProfileRowAction.More, profileReturnAction(ProfileRowAction.More, doubleColumn = true))
         assertEquals(ProfileRowAction.More, profileReturnAction(ProfileRowAction.Edit, doubleColumn = true))
-        assertEquals(ProfileRowAction.Edit, profileReturnAction(ProfileRowAction.More, doubleColumn = false))
+        assertEquals(ProfileRowAction.Share, profileReturnAction(ProfileRowAction.More, doubleColumn = false))
     }
 
     @Test
