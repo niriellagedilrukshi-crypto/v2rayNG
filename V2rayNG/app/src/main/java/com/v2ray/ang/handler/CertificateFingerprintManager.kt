@@ -14,6 +14,33 @@ import libv2ray.Libv2ray
 object CertificateFingerprintManager {
     private const val TIMEOUT_MS = 5000L
 
+    /**
+     * True when [profile] should get its certificate fingerprint pinned
+     * automatically before connecting: a TLS (or Hysteria2) profile with no
+     * pinned fingerprint yet and allowInsecure off. REALITY and non-TLS
+     * profiles are skipped, and an existing pin is never overwritten.
+     */
+    fun needsAutoPin(profile: ProfileItem): Boolean {
+        return profile.pinnedCA256.isNullOrBlank() &&
+                profile.insecure != true &&
+                isFetchable(profile) &&
+                !profile.server.isNullOrBlank()
+    }
+
+    /**
+     * Trust-on-first-use pinning: fetch the server certificate SHA-256 and
+     * store it in [profile]. Blocking (network I/O) — call off the main
+     * thread. Returns true only when a fingerprint was fetched and set;
+     * on any failure the profile is left unchanged.
+     */
+    fun ensurePinned(profile: ProfileItem): Boolean {
+        if (!needsAutoPin(profile)) return false
+        val sha256 = fetchForManualFill(profile)?.takeIf { it.isNotBlank() } ?: return false
+        profile.pinnedCA256 = sha256
+        LogUtil.i(AppConfig.TAG, "Auto-pinned certificate fingerprint for ${profile.remarks}")
+        return true
+    }
+
     fun fetchForManualFill(profile: ProfileItem): String? {
         val request = buildRequest(profile) ?: return null
         // alpn can be "h2,http/1.1" so need to split by parts

@@ -8,7 +8,9 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.extension.isComplexType
 import com.v2ray.ang.extension.toast
+import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.toastError
+import com.v2ray.ang.handler.CertificateFingerprintManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.helper.MessageHelper
@@ -18,8 +20,21 @@ import com.v2ray.ang.service.CoreRootService
 import com.v2ray.ang.service.CoreVpnService
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 
 object LauncherManager {
+
+    private val autoPinScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val autoPinInProgress = AtomicBoolean(false)
+
+    /** Upper bound on how long connecting waits for the auto-pin fetch. */
+    private const val AUTO_PIN_WAIT_MS = 10_000L
 
     fun startServiceFromToggle(context: Context): Boolean {
         if (MmkvManager.getSelectServer().isNullOrEmpty()) {
@@ -58,7 +73,54 @@ object LauncherManager {
 
     /** Restarts the active daemon without starting a stopped service. */
     fun restartService(context: Context) {
-        MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_RESTART, "")
+        val guid = MmkvManager.getSelectServer()
+        val config = guid?.let { MmkvManager.decodeServerConfig(it) }
+        if (guid == null || config == null || !CertificateFingerprintManager.needsAutoPin(config)) {
+            MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_RESTART, "")
+            return
+        }
+        // Switching to a profile with no pinned fingerprint: pin it first
+        // (the fetch goes through the still-running tunnel), then restart.
+        val appContext = context.applicationContext
+        autoPinThen(appContext, guid, config) {
+            MessageHelper.sendMsg2Service(appContext, AppConfig.MSG_STATE_RESTART, "")
+        }
+    }
+
+    /**
+     * Trust-on-first-use certificate pinning, off the main thread: fetch and
+     * store the selected profile's certificate fingerprint, then run [next]
+     * on the main thread. Connecting never waits longer than
+     * [AUTO_PIN_WAIT_MS] for the fetch, and a failed fetch leaves the
+     * profile unchanged so the connect proceeds exactly as stock.
+     */
+    private fun autoPinThen(context: Context, guid: String, config: ProfileItem, next: () -> Unit) {
+        if (!autoPinInProgress.compareAndSet(false, true)) {
+            LogUtil.w(AppConfig.TAG, "LauncherManager: auto-pin already in progress")
+            next()
+            return
+        }
+        context.toast(R.string.toast_auto_pin_fetching)
+        autoPinScope.launch {
+            try {
+                val pinned = withTimeoutOrNull(AUTO_PIN_WAIT_MS) {
+                    withContext(Dispatchers.IO) {
+                        CertificateFingerprintManager.ensurePinned(config)
+                    }
+                }
+                if (pinned == true) {
+                    MmkvManager.encodeServerConfig(guid, config)
+                    LogUtil.i(AppConfig.TAG, "LauncherManager: auto-pinned fingerprint for ${config.remarks}")
+                } else {
+                    LogUtil.w(AppConfig.TAG, "LauncherManager: auto-pin fetch failed or timed out, connecting as-is")
+                }
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "LauncherManager: auto-pin failed", e)
+            } finally {
+                autoPinInProgress.set(false)
+            }
+            withContext(Dispatchers.Main) { next() }
+        }
     }
 
     /** Restarts the active daemon, or delegates to the caller's permission-aware start flow. */
@@ -92,6 +154,28 @@ object LauncherManager {
             LogUtil.e(AppConfig.TAG, "LauncherManager: Invalid server configuration")
             error(context.getString(R.string.toast_config_file_invalid))
         }
+
+        // Pin the certificate fingerprint before the tunnel comes up, while
+        // the fetch can still reach the server directly. Profiles that do
+        // not need it start immediately, exactly as stock.
+        if (CertificateFingerprintManager.needsAutoPin(config)) {
+            val appContext = context.applicationContext
+            autoPinThen(appContext, guid, config) {
+                try {
+                    startContextServiceNow(appContext, config)
+                } catch (e: Exception) {
+                    LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
+                    appContext.toast(e.message ?: e.javaClass.simpleName)
+                }
+            }
+            return
+        }
+
+        startContextServiceNow(context, config)
+    }
+
+    @Throws(Exception::class)
+    private fun startContextServiceNow(context: Context, config: ProfileItem) {
 
         SettingsManager.refreshRuntimeSocksPort()
 

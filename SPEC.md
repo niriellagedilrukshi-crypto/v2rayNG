@@ -64,3 +64,16 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 ## Signing note
 
 `V2rayNG/app/debug.keystore` is a DEBUG-ONLY key committed on purpose so every CI debug build is signed with the same key and updates install in place. It is not a release key. Create a real, private release keystore (kept out of the repo) before any distribution.
+
+## Auto certificate pinning (2026-12-19)
+- Before connecting (and before a restart onto a newly selected profile), a TLS/Hysteria2
+  profile with no pinned certificate fingerprint and allowInsecure off gets its server
+  certificate SHA-256 fetched automatically (existing `CertificateFingerprintManager`
+  fetch, 5s timeout, connect waits at most 10s) and stored as `pinnedCA256`.
+- This is trust-on-first-use: the first certificate seen is pinned; later connections
+  verify against it. An existing pin is never overwritten, REALITY/non-TLS profiles are
+  skipped, and a failed fetch leaves the profile unchanged (allowInsecure is never
+  flipped on as a fallback).
+- Reason: configs whose SNI does not match the server certificate (e.g. SNI youtube.com)
+  connect but pass no traffic until the fingerprint is pinned; users should not have to
+  fetch it manually in the editor.
