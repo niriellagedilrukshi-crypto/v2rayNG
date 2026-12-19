@@ -197,7 +197,7 @@ private fun NavigationDrawerScope.TvMainDrawerContent(
                 }
             }
 
-            drawerItems.forEach { item ->
+            drawerItems.forEachIndexed { index, item ->
                 TvListItem(
                     selected = false,
                     onClick = { onNavigate(item) },
