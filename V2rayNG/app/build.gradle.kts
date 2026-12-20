@@ -20,7 +20,7 @@ android {
     ndkVersion = providers.gradleProperty("NDK_VERSION").getOrElse("30.0.16248370")
 
     defaultConfig {
-        applicationId = "com.v2ray.ang"
+        applicationId = "com.nexvpn.app"
         minSdk = 24
         targetSdk = 37
         versionCode = 766
@@ -78,7 +78,6 @@ android {
     productFlavors {
         create("fdroid") {
             dimension = "distribution"
-            applicationIdSuffix = ".fdroid"
         }
         create("playstore") {
             dimension = "distribution"
@@ -170,7 +169,7 @@ androidComponents {
             val abi = output.filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
                 ?.identifier ?: "universal"
             output.outputFileName.set(output.versionName.map { versionName ->
-                "v2rayNG_${versionName}${distributionSuffix}_${abi}.apk"
+                "NexVPN_${versionName}${distributionSuffix}_${abi}.apk"
             })
 
             val abiVersionCode = abiVersionCodes[abi] ?: return@forEach

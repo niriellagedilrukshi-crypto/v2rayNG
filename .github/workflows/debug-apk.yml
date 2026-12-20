@@ -111,6 +111,6 @@ jobs:
         gh release create "debug-${{ github.run_number }}" "$APK" \
           --repo "${{ github.repository }}" \
           --target "${{ github.sha }}" \
-          --title "Debug build ${{ github.run_number }}" \
-          --notes "Debug APK from branch sevennet-ui, commit ${{ github.sha }}." \
+          --title "NexVPN Debug build ${{ github.run_number }}" \
+          --notes "NexVPN debug APK (com.nexvpn.app) from branch sevennet-ui, commit ${{ github.sha }}." \
           --prerelease

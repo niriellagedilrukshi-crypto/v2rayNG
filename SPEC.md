@@ -41,7 +41,6 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 - `app/build.gradle.kts` — applicationId `com.v2ray.ang` to change; minSdk 24, targetSdk 37
 
 ## Still needed from Tharuka
-- App name (+ logo/colors if he has a preference) — he said 2026-12-18 he will provide name + link himself.
 - Online Update config link.
 
 ## Where the work happens (decided 2026-12-18)
@@ -93,3 +92,21 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   MMKV keys online_update_config_version / online_update_last_time.
 - Deferred: auto Online Update check on app open, once Tharuka provides the
   config link. Do not implement a fake check before then.
+
+## Rebrand: NexVPN (2026-12-20, approved by Tharuka)
+- App name **NexVPN** everywhere user-visible (launcher label with no
+  "(F-Droid)" suffix, top bar, notifications, Check Update version line).
+  GPL attribution/license texts and upstream source references stay intact;
+  no claim of original authorship. Source package names remain
+  `com.v2ray.ang` internally.
+- applicationId is exactly `com.nexvpn.app` (fdroid flavor suffix removed),
+  so it installs as a new app next to the old `com.v2ray.ang.fdroid`;
+  configs must be re-imported, then the old app can be uninstalled.
+  Shortcut target packages updated; provider authorities already used
+  `${applicationId}`; `nexvpn://` deep-link scheme added alongside the
+  legacy `v2rayng://`.
+- Icon: dark (#050807) adaptive background with a bold teal (#00C2A8) N
+  mark (vector foreground, generated legacy mipmap PNG fallbacks).
+  Release assets are now `NexVPN_<version>-fdroid_<abi>.apk`; Check Update
+  asset matching (fdroid + arm64) and build-number embedding unchanged.
+- Still needed from Tharuka: Online Update config link.
