@@ -265,7 +265,12 @@ object MmkvManager {
         if (json.isNullOrBlank()) {
             return null
         }
+        // Migrate profiles stored by older builds: clear the removed
+        // allowInsecure flag on every load so the UI, auto-pinning and
+        // the generated core config never see it. LauncherManager
+        // persists the cleaned profile before connecting.
         return JsonUtil.fromJsonSafe(json, ProfileItem::class.java)
+            ?.apply { sanitizeInsecure() }
     }
 
 

@@ -306,6 +306,12 @@ object AngConfigManager {
         val rawConfigs = mutableMapOf<String, String>()
 
         configs.forEach { parsed ->
+            // Strip the removed allowInsecure flag at import time (online
+            // update, clipboard, file and QR all funnel through here);
+            // auto fingerprint pinning handles these servers instead.
+            if (parsed.profile.sanitizeInsecure()) {
+                LogUtil.i(AppConfig.TAG, "Cleared allowInsecure on imported profile ${parsed.profile.remarks}")
+            }
             val key = Utils.getUuid()
             keyToProfile[key] = parsed.profile
             parsed.rawConfig?.let { raw -> rawConfigs[key] = raw }

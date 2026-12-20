@@ -91,6 +91,21 @@ data class ProfileItem(
             ProfileItem(configType = configType)
     }
 
+    /**
+     * Clears the legacy allowInsecure flag. Current Xray cores reject
+     * allowInsecure outright ("has been removed and migrated to
+     * pinnedPeerCertSha256 / verifyPeerCertByName"), so a profile carrying
+     * it cannot connect at all. NexVPN relies on automatic certificate
+     * fingerprint pinning instead; verifyPeerCertByName is deliberately
+     * not set because the certificate name does not match the SNI on
+     * these configs. Returns true when the profile was changed.
+     */
+    fun sanitizeInsecure(): Boolean {
+        if (insecure != true) return false
+        insecure = false
+        return true
+    }
+
     fun getServerAddressAndPort(): String {
         if (server.isNullOrEmpty() && configType == EConfigType.CUSTOM) {
             return "${AppConfig.LOOPBACK}:${AppConfig.PORT_SOCKS}"

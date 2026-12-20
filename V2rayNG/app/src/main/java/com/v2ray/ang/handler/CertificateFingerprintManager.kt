@@ -17,12 +17,14 @@ object CertificateFingerprintManager {
     /**
      * True when [profile] should get its certificate fingerprint pinned
      * automatically before connecting: a TLS (or Hysteria2) profile with no
-     * pinned fingerprint yet and allowInsecure off. REALITY and non-TLS
-     * profiles are skipped, and an existing pin is never overwritten.
+     * pinned fingerprint yet. Profiles imported with the removed
+     * allowInsecure flag are sanitized on import/load (see
+     * [ProfileItem.sanitizeInsecure]), so they are eligible here too.
+     * REALITY and non-TLS profiles are skipped, and an existing pin is
+     * never overwritten.
      */
     fun needsAutoPin(profile: ProfileItem): Boolean {
         return profile.pinnedCA256.isNullOrBlank() &&
-                profile.insecure != true &&
                 isFetchable(profile) &&
                 !profile.server.isNullOrBlank()
     }

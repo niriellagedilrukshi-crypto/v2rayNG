@@ -75,6 +75,10 @@ object LauncherManager {
     fun restartService(context: Context) {
         val guid = MmkvManager.getSelectServer()
         val config = guid?.let { MmkvManager.decodeServerConfig(it) }
+        if (guid != null && config != null) {
+            // Persist the load-time allowInsecure migration before restart.
+            MmkvManager.encodeServerConfig(guid, config)
+        }
         if (guid == null || config == null || !CertificateFingerprintManager.needsAutoPin(config)) {
             MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_RESTART, "")
             return
@@ -155,6 +159,11 @@ object LauncherManager {
             error(context.getString(R.string.toast_config_file_invalid))
         }
 
+        // decodeServerConfig already cleared any legacy allowInsecure flag;
+        // persist that migration so the stored profile is clean too. This
+        // also makes formerly-insecure profiles eligible for auto-pinning.
+        MmkvManager.encodeServerConfig(guid, config)
+
         // Pin the certificate fingerprint before the tunnel comes up, while
         // the fetch can still reach the server directly. Profiles that do
         // not need it start immediately, exactly as stock.
@@ -178,11 +187,6 @@ object LauncherManager {
     private fun startContextServiceNow(context: Context, config: ProfileItem) {
 
         SettingsManager.refreshRuntimeSocksPort()
-
-        if (config.insecure == true && config.pinnedCA256.isNullOrEmpty()) {
-            context.toastError(R.string.toast_allow_insecure_deprecated)
-            Utils.setClipboard(context, context.getString(R.string.toast_allow_insecure_deprecated))
-        }
 
         if (MmkvManager.decodeSettingsBool(AppConfig.PREF_PROXY_SHARING)) {
             context.toast(R.string.toast_warning_pref_proxysharing_short)
