@@ -93,6 +93,11 @@ fun MainDrawerContent(
 ) {
     val drawerScrollState = rememberScrollState()
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }
+    var showGuide by remember { mutableStateOf(false) }
+
+    if (showGuide) {
+        NexGuideDialog(onDismiss = { showGuide = false })
+    }
 
     if (showOnlineUpdateInfo) {
         OnlineUpdateDialog(
@@ -145,7 +150,7 @@ fun MainDrawerContent(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "v${BuildConfig.VERSION_NAME} \u00b7 Build ${BuildConfig.BUILD_NUMBER}",
+                        text = "NexVPN v${BuildConfig.VERSION_NAME} \u00b7 Build ${BuildConfig.BUILD_NUMBER}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -171,6 +176,10 @@ fun MainDrawerContent(
             drawerItems.forEach { item ->
                 DashboardItem(item.iconRes, stringResource(item.labelRes)) { onNavigate(item) }
             }
+            DashboardItem(
+                R.drawable.ic_about_24dp,
+                "\u0d8b\u0db4\u0dafේ\u0dc3් / Help"
+            ) { showGuide = true }
             Spacer(Modifier.height(10.dp))
             AppDivider()
             Spacer(Modifier.height(10.dp))
@@ -245,7 +254,7 @@ internal fun OnlineUpdateDialog(onDismiss: () -> Unit, onUpdated: () -> Unit = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text("Updating configs\u2026")
+                    Text("Updating configs\u2026 / Config update \u0dc0ෙ\u0db1\u0dca\u0dc0ා\u2026")
                 }
             } else {
                 Text(message)

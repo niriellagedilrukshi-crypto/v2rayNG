@@ -146,6 +146,9 @@ private fun serverProtocolDescription(profile: ProfileItem): String {
 
 @Composable
 fun GroupPagerPage(
+    onlyRecommended: Boolean = false,
+    recommendedGuids: Set<String> = emptySet(),
+    isRunning: Boolean = false,
     groupId: String,
     mainViewModel: MainViewModel,
     selectedGuid: String?,
@@ -162,7 +165,7 @@ fun GroupPagerPage(
         mainViewModel.serverGroupState(groupId)
     }
     val groupState by groupStateFlow.collectAsStateWithLifecycle()
-    val canReorder = groupState.canReorder(groupId, searchQuery)
+    val canReorder = !onlyRecommended && groupState.canReorder(groupId, searchQuery)
     val groupLocateTarget = locateTarget?.takeIf { it.groupId == groupId }
     val actions = remember(
         onSelectServer,
@@ -178,8 +181,24 @@ fun GroupPagerPage(
         )
     }
 
+    val visibleRows = if (onlyRecommended) {
+        groupState.rows
+            .filter { it.guid in recommendedGuids }
+            .sortedWith(
+                compareBy<ServerRowUiModel> { if (it.testDelayMillis > 0L) 0 else 1 }
+                    .thenBy { if (it.testDelayMillis > 0L) it.testDelayMillis else Long.MAX_VALUE }
+            )
+    } else {
+        groupState.rows
+    }
     ServerListPage(
-        rows = groupState.rows,
+        emptyText = if (onlyRecommended) {
+            "No recommended networks yet. Tap Config Update."
+        } else {
+            null
+        },
+        isRunning = isRunning,
+        rows = visibleRows,
         selectedGuid = selectedGuid,
         locateTarget = groupLocateTarget,
         canReorder = canReorder,
@@ -202,6 +221,8 @@ private class ServerRowActions(
 
 @Composable
 private fun ServerListPage(
+    emptyText: String? = null,
+    isRunning: Boolean = false,
     rows: List<ServerRowUiModel>,
     selectedGuid: String?,
     locateTarget: LocateTarget?,
@@ -219,7 +240,7 @@ private fun ServerListPage(
         if (rows.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    if (canReorder) "No networks yet" else "No networks found",
+                    emptyText ?: if (canReorder) "No networks yet" else "No networks found",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -250,6 +271,7 @@ private fun ServerListPage(
             itemsIndexed(items = rows, key = { _, item -> item.guid }) { _, row ->
                 val content: @Composable () -> Unit = {
                     ServerItemColumn(
+                        isConnected = isRunning && row.guid == selectedGuid,
                         row = row,
                         isSelected = row.guid == selectedGuid,
                         doubleColumnDisplay = true,
@@ -302,6 +324,7 @@ private fun ServerListPage(
                             isDragging = isDragging
                         ) {
                             ServerItemRow(
+                                isConnected = isRunning && row.guid == selectedGuid,
                                 row = row,
                                 isSelected = row.guid == selectedGuid,
                                 actions = actions
@@ -310,6 +333,7 @@ private fun ServerListPage(
                     }
                 } else {
                     ServerItemRow(
+                        isConnected = isRunning && row.guid == selectedGuid,
                         row = row,
                         isSelected = row.guid == selectedGuid,
                         actions = actions
@@ -356,11 +380,13 @@ private fun LocateTargetEffect(
 
 @Composable
 private fun ServerItemRow(
+    isConnected: Boolean = false,
     row: ServerRowUiModel,
     isSelected: Boolean,
     actions: ServerRowActions
 ) {
     ServerListItem(
+        isConnected = isConnected,
         row = row,
         isSelected = isSelected,
         doubleColumnDisplay = false,
@@ -370,12 +396,14 @@ private fun ServerItemRow(
 
 @Composable
 private fun ServerItemColumn(
+    isConnected: Boolean = false,
     row: ServerRowUiModel,
     isSelected: Boolean,
     doubleColumnDisplay: Boolean,
     actions: ServerRowActions
 ) {
     ServerListItem(
+        isConnected = isConnected,
         row = row,
         isSelected = isSelected,
         doubleColumnDisplay = doubleColumnDisplay,
@@ -385,6 +413,7 @@ private fun ServerItemColumn(
 
 @Composable
 private fun ServerListItem(
+    isConnected: Boolean = false,
     row: ServerRowUiModel,
     isSelected: Boolean,
     doubleColumnDisplay: Boolean,
@@ -464,8 +493,30 @@ private fun ServerListItem(
                     Text(
                         " \u00b7 $pingText",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (row.testDelayMillis < 0L) colorPingRed else colorPing,
+                        color = when {
+                            row.testDelayMillis < 0L -> Color(0xFFFF5252)
+                            row.testDelayMillis <= 150L -> Color(0xFF00C2A8)
+                            row.testDelayMillis <= 350L -> Color(0xFFFFB300)
+                            else -> Color(0xFFFF5252)
+                        },
                         maxLines = 1
+                    )
+                }
+            }
+            if (isConnected) {
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(Color(0xFF00C2A8).copy(alpha = 0.18f))
+                        .border(1.dp, Color(0xFF00C2A8).copy(alpha = 0.55f), RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        "Connected",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF00C2A8)
                     )
                 }
             }

@@ -28,6 +28,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.handler.MmkvManager
@@ -97,6 +99,13 @@ fun MainScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     var showSearch by rememberSaveable { mutableStateOf(false) }
+    // Network sheet tabs: Recommended (online-update configs) | All Networks.
+    // Default: Recommended when it has items, else All Networks.
+    var networkTabChoice by rememberSaveable { mutableIntStateOf(-1) }
+    val recommendedGuids = remember(groups, selectedGuid) {
+        MmkvManager.decodeSettingsStringSet("online_update_guids")?.toSet() ?: emptySet()
+    }
+    val networkTab = if (networkTabChoice >= 0) networkTabChoice else if (recommendedGuids.isNotEmpty()) 0 else 1
     var showNetworkList by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = showNetworkList) { showNetworkList = false }
     val selectedProfile = remember(selectedGuid, groups) {
@@ -133,6 +142,24 @@ fun MainScreen(
             }
             else -> "Config: $version"
         }
+    }
+    val configVersionText = remember(groups, selectedGuid) {
+        MmkvManager.decodeSettingsString("online_update_config_version")
+            ?.takeIf { it.isNotBlank() } ?: "\u2014"
+    }
+    val hasConfigs = remember(groups, selectedGuid) {
+        (groups.map { it.id } + AppConfig.DEFAULT_SUBSCRIPTION_ID).distinct()
+            .any { MmkvManager.decodeServerList(it).isNotEmpty() }
+    }
+    // First-open guide (Sinhala + English), shown once; Dashboard Help reopens it.
+    var showGuide by remember {
+        mutableStateOf(!MmkvManager.decodeSettingsBool(NEX_GUIDE_SHOWN_KEY, false))
+    }
+    if (showGuide) {
+        NexGuideDialog(onDismiss = {
+            MmkvManager.encodeSettings(NEX_GUIDE_SHOWN_KEY, true)
+            showGuide = false
+        })
     }
     // Silent Online Update auto-check on app open (throttled inside
     // OnlineUpdateManager; applies only if the config file changed).
@@ -299,9 +326,13 @@ fun MainScreen(
                     selectedProtocol = selectedProfile?.configType?.name,
                     selectedPingMillis = selectedPingMillis,
                     configInfoText = configInfoText,
+                    configVersionText = configVersionText,
                     externalIpInfoText = liveIpInfoText,
+                    hasConfigs = hasConfigs,
+                    hasSelectedConfig = !selectedGuid.isNullOrEmpty(),
                     onAction = onAction,
                     onOpenNetworkList = { showNetworkList = true },
+                    onConfigUpdate = { showOnlineUpdateInfo = true },
                     modifier = Modifier.padding(innerPadding)
                 )
 
@@ -356,6 +387,7 @@ fun MainScreen(
                                 )
                                 Button(
                                     onClick = { showOnlineUpdateInfo = true },
+                                    enabled = !showOnlineUpdateInfo,
                                     shape = RoundedCornerShape(50),
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = MaterialTheme.colorScheme.primary,
@@ -363,13 +395,23 @@ fun MainScreen(
                                     ),
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                                 ) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_cloud_download_24dp),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
+                                    if (showOnlineUpdateInfo) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                    } else {
+                                        Icon(
+                                            painterResource(R.drawable.ic_cloud_download_24dp),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Config Update", maxLines = 1)
+                                    Text(
+                                        if (showOnlineUpdateInfo) "Updating\u2026" else "Config Update",
+                                        maxLines = 1
+                                    )
                                 }
                                 Spacer(Modifier.width(4.dp))
                                 IconButton(onClick = { showNetworkList = false }) {
@@ -381,7 +423,7 @@ fun MainScreen(
                                 value = searchQuery,
                                 onValueChange = { onAction(MainAction.Search(it)) },
                                 placeholder = { Text("Search network name") },
-                                leadingIcon = {
+                                trailingIcon = {
                                     Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = null)
                                 },
                                 singleLine = true,
@@ -394,6 +436,48 @@ fun MainScreen(
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            Spacer(Modifier.height(12.dp))
+                            // Segmented tabs: Recommended | All Networks
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .border(
+                                        1.dp,
+                                        Color.White.copy(alpha = 0.10f),
+                                        RoundedCornerShape(50)
+                                    )
+                                    .padding(4.dp)
+                            ) {
+                                listOf("Recommended", "All Networks").forEachIndexed { index, label ->
+                                    val tabSelected = networkTab == index
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(50))
+                                            .background(
+                                                if (tabSelected) MaterialTheme.colorScheme.primary
+                                                else Color.Transparent
+                                            )
+                                            .clickable { networkTabChoice = index }
+                                            .padding(vertical = 9.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (tabSelected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                             Spacer(Modifier.height(12.dp))
                             if (groups.isEmpty()) {
                                 Box(
@@ -431,6 +515,9 @@ fun MainScreen(
                                 ) { page ->
                                     val group = groups.getOrNull(page) ?: return@HorizontalPager
                                     GroupPagerPage(
+                                        onlyRecommended = networkTab == 0,
+                                        recommendedGuids = recommendedGuids,
+                                        isRunning = isRunning,
                                         groupId = group.id,
                                         mainViewModel = mainViewModel,
                                         selectedGuid = selectedGuid,
