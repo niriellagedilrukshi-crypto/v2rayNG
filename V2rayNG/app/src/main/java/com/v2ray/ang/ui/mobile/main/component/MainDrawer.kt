@@ -4,6 +4,9 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,8 +24,10 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +41,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.OnlineUpdateManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.v2ray.ang.ui.mobile.compose.AppDivider
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
@@ -66,13 +74,17 @@ fun MainDrawerContent(
     drawerState: DrawerState,
     onNavigate: (MainDestination) -> Unit,
     onAction: (MainAction) -> Unit = {},
-    onClearData: () -> Unit = {}
+    onClearData: () -> Unit = {},
+    onOnlineUpdated: () -> Unit = {}
 ) {
     val drawerScrollState = rememberScrollState()
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }
 
     if (showOnlineUpdateInfo) {
-        OnlineUpdateDialog(onDismiss = { showOnlineUpdateInfo = false })
+        OnlineUpdateDialog(
+            onDismiss = { showOnlineUpdateInfo = false },
+            onUpdated = onOnlineUpdated
+        )
     }
 
     ModalDrawerSheet(
@@ -169,16 +181,38 @@ fun MainDrawerContent(
     }
 }
 // Shared Online Update entry point: Dashboard item and the Network sheet's
-// Config Update button both show this. When the config link is wired up in
-// Phase 2, replace this placeholder here and both entry points work.
+// Config Update button both show this. Fetches the fixed config list baked
+// into the app (OnlineUpdateManager) and replaces only online-fetched
+// configs; user-imported configs are kept, failures keep everything.
 @Composable
-internal fun OnlineUpdateDialog(onDismiss: () -> Unit) {
+internal fun OnlineUpdateDialog(onDismiss: () -> Unit, onUpdated: () -> Unit = {}) {
+    var resultMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val result = withContext(Dispatchers.IO) {
+            OnlineUpdateManager.update(manual = true)
+        }
+        if (result.success) onUpdated()
+        resultMessage = result.message
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (resultMessage != null) onDismiss() },
         title = { Text("Online Update") },
-        text = { Text("Online Update is not set up yet. The config link has not been added to the app.") },
+        text = {
+            val message = resultMessage
+            if (message == null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("Updating configs\u2026")
+                }
+            } else {
+                Text(message)
+            }
+        },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("OK") }
+            TextButton(onClick = onDismiss, enabled = resultMessage != null) { Text("OK") }
         }
     )
 }

@@ -60,12 +60,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.OnlineUpdateManager
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.main.MainAction
 import com.v2ray.ang.ui.mobile.main.MainStatus
 import com.v2ray.ang.vm.MainViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -112,8 +115,8 @@ fun MainScreen(
             onAction(MainAction.TestCurrentServer)
         }
     }
-    // Filled by Online Update in Phase 2; placeholder until then.
-    val configInfoText = remember {
+    // Filled by Online Update; recomputed whenever the group list refreshes.
+    val configInfoText = remember(groups, selectedGuid) {
         val version = MmkvManager.decodeSettingsString("online_update_config_version")
         val updatedAt = MmkvManager.decodeSettingsLong("online_update_last_time", 0L)
         when {
@@ -124,6 +127,18 @@ fun MainScreen(
                     " \u00b7 Updated " + fmt.format(java.util.Date(updatedAt))
             }
             else -> "Config: $version"
+        }
+    }
+    // Silent Online Update auto-check on app open (throttled inside
+    // OnlineUpdateManager; applies only if the config file changed).
+    LaunchedEffect(Unit) {
+        delay(2000)
+        val result = withContext(Dispatchers.IO) {
+            OnlineUpdateManager.update(manual = false)
+        }
+        if (result.success && result.changed) {
+            onAction(MainAction.RefreshGroups)
+            mainViewModel.refreshSelectedGuid()
         }
     }
     val searchQuery = uiState.searchQuery
@@ -187,7 +202,13 @@ fun MainScreen(
     )
 
     if (showOnlineUpdateInfo) {
-        OnlineUpdateDialog(onDismiss = { showOnlineUpdateInfo = false })
+        OnlineUpdateDialog(
+            onDismiss = { showOnlineUpdateInfo = false },
+            onUpdated = {
+                onAction(MainAction.RefreshGroups)
+                mainViewModel.refreshSelectedGuid()
+            }
+        )
     }
 
     if (showSubscriptionUpdateDialog) {
@@ -217,6 +238,10 @@ fun MainScreen(
                 onClearData = {
                     scope.launch { drawerState.close() }
                     showDelAllConfirm = true
+                },
+                onOnlineUpdated = {
+                    onAction(MainAction.RefreshGroups)
+                    mainViewModel.refreshSelectedGuid()
                 }
             )
         }

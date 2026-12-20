@@ -40,8 +40,6 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 - `vm/SubscriptionUpdateViewModel.kt` — Online Update engine
 - `app/build.gradle.kts` — applicationId `com.v2ray.ang` to change; minSdk 24, targetSdk 37
 
-## Still needed from Tharuka
-- Online Update config link.
 
 ## Where the work happens (decided 2026-12-18)
 - ALL app work inside GitHub, including coding (Tharuka, 2026-12-18): edits are made as
@@ -90,8 +88,8 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   (fetched through the local HTTP proxy since the app bypasses its own VPN;
   silent failure), and config version/last-update placeholder read from
   MMKV keys online_update_config_version / online_update_last_time.
-- Deferred: auto Online Update check on app open, once Tharuka provides the
-  config link. Do not implement a fake check before then.
+- Auto Online Update check on app open: implemented 2026-12-20 (see
+  "Online Update live" below).
 
 ## Rebrand: NexVPN (2026-12-20, approved by Tharuka)
 - App name **NexVPN** everywhere user-visible (launcher label with no
@@ -109,4 +107,31 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   mark (vector foreground, generated legacy mipmap PNG fallbacks).
   Release assets are now `NexVPN_<version>-fdroid_<abi>.apk`; Check Update
   asset matching (fdroid + arm64) and build-number embedding unchanged.
-- Still needed from Tharuka: Online Update config link.
+
+## Online Update live (2026-12-20)
+- Config list file: `configs.txt` on the **`configs` branch** of
+  niriellagedilrukshi-crypto/v2rayNG, served at
+  https://raw.githubusercontent.com/niriellagedilrukshi-crypto/v2rayNG/configs/configs.txt
+  (baked into the app as `OnlineUpdateManager.CONFIG_URL`). The `configs`
+  branch is used because pushes to `master` trigger upstream workflows and
+  pushes to `sevennet-ui` trigger app builds; editing `configs.txt` on the
+  `configs` branch triggers nothing.
+- **How Tharuka updates configs:** edit `configs.txt` on the `configs`
+  branch on GitHub — one config link per line, `#` name at the end of each
+  link is what users see. Bump the first line
+  (`# NexVPN config version: N`) so Home shows the new version. Users get
+  the new list on Config Update / Online Update, or via the silent
+  auto-check. No app release needed. The file is public: anyone with the
+  link can see the configs.
+- Semantics (`handler/OnlineUpdateManager.kt`): fetch (local proxy first,
+  then direct), import into the default group, then remove exactly the
+  GUIDs the previous online update added (tracked in MMKV
+  `online_update_guids`). Clipboard/file/QR-imported configs are never
+  touched. Failed download or a file with no valid configs deletes nothing
+  and shows an error. If the selected config was replaced, the first new
+  online config is selected; a user-imported selection is kept.
+- On success Home's Config line fills in from MMKV
+  `online_update_config_version` (from the version marker) and
+  `online_update_last_time`.
+- Silent auto-check on app open: at most once every 6 hours, applies only
+  if the file content hash changed, no dialogs on failure.
