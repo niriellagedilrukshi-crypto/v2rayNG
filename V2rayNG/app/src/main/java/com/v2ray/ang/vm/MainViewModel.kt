@@ -241,11 +241,16 @@ class MainViewModel(
             }
 
             is MainServiceEvent.StateStartFailure -> {
+                // Plain bilingual message for users; raw detail stays in Logs.
                 if (!event.message.isNullOrBlank()) {
-                    toastError(event.message)
-                } else {
-                    toastError(R.string.toast_services_failure)
+                    LogUtil.e(AppConfig.TAG, "Service start failure: ${event.message}")
                 }
+                toastError(
+                    "Connection failed. Try another network or check your internet.\n" +
+                        "Connect \u0dc0\u0dd9\u0db1\u0dca\u0db1 \u0db6\u0dd0\u0dbb\u0dd2 \u0dc0\u0dd4\u0dab\u0dcf. " +
+                        "\u0dc0\u0dd9\u0db1 Network \u0d91\u0d9a\u0d9a\u0dca \u0dad\u0ddd\u0dbb\u0db1\u0dca\u0db1, " +
+                        "\u0db1\u0dd0\u0dad\u0dca\u0db1\u0db8\u0dca internet \u0d91\u0d9a \u0db6\u0dbd\u0db1\u0dca\u0db1."
+                )
                 updateRunningState(false)
             }
 
@@ -340,9 +345,10 @@ class MainViewModel(
             val delay = getString(R.string.server_test_delay_value, result.delayMillis)
             getString(R.string.connection_test_available, delay)
         } else {
-            val detail = result.errorMessage.ifBlank {
-                getString(R.string.connection_test_empty_message)
+            if (result.errorMessage.isNotBlank()) {
+                LogUtil.w(AppConfig.TAG, "Connection test failed: ${result.errorMessage}")
             }
+            val detail = "failed / \u0dc4\u0dbb\u0dd2 \u0d9c\u0dd2\u0dba\u0dda \u0db1\u0dd0\u0dad"
             getString(R.string.connection_test_error, detail)
         }
 

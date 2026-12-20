@@ -135,3 +135,47 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   `online_update_last_time`.
 - Silent auto-check on app open: at most once every 6 hours, applies only
   if the file content hash changed, no dialogs on failure.
+
+## Home redesign + guide + UI improvements (2026-12-20, approved by Tharuka)
+- Home layout (from a reference app screenshot Tharuka chose; layout only,
+  NexVPN dark+teal brand, no copied assets/text/colors): app-name top bar
+  (drawer access kept), "DURATION" label + session timer, large circular
+  teal-N logo emblem over a faint dotted globe drawn in Compose Canvas
+  (abstract, no external image), three-column row Config Version
+  (`online_update_config_version`) | Status (Connected teal / Disconnected
+  red) | IP (+ country when known), full-width pill Network row (globe
+  icon, selected config name, protocol · coloured ping subtitle, chevron
+  in a circle; tap opens the Network sheet), download/upload pill split in
+  the middle with live speed/sec + session total (TrafficStats diff), and
+  a large circular power button near the bottom with an outer ring
+  (teal glow connected, red tint disconnected, greyed with a plain
+  bilingual reason + dialog when no config is selected). Home scrolls on
+  small heights. No Auto Select Server, no CREATE.
+- No configs: Home shows a bilingual hint + Config Update button.
+- First-open guide (Sinhala + English, shown once, MMKV flag
+  `nexvpn_guide_shown`): 1) Tap Config Update to get configs 2) Choose a
+  network 3) Tap the power button to connect; Start button. Dashboard
+  gains a Help item (උපදෙස් / Help) reopening the same guide, so Dashboard
+  is now the previous 7 items + Help. Dashboard header shows
+  "NexVPN v<version> · Build <BUILD_NUMBER>".
+- Network sheet (reference layout, same build): search bar with the
+  search icon on the RIGHT, segmented tabs "Recommended | All Networks"
+  under it, Config Update button + ✕ kept in the header, bordered card
+  rows (globe icon left — no flag emoji, per-config country is not known
+  and flags are never invented — name, protocol · ping subtitle with
+  ping coloured teal ≤150 ms / amber ≤350 ms / red above or timeout,
+  radio right), "Connected" badge on the currently connected card, and a
+  loading spinner on the Config Update button while an update runs.
+  Recommended = online-update configs (GUIDs tracked in MMKV
+  `online_update_guids`), sorted by ping ascending, unknown ping last;
+  All Networks = everything incl. clipboard imports. Search filters
+  within the active tab. Default tab: Recommended if it has items, else
+  All Networks (until the user picks a tab).
+- Splash: NexVPN logo on black as MainActivity launch window background
+  (`NexSplashTheme` + `drawable/nex_splash.xml`), no artificial delay.
+- Notification: speed (↓/↑) always shown while connected (old hidden
+  settings toggle no longer gates it) and the stop action is labelled
+  "Disconnect" with a power icon; foreground-service structure unchanged.
+- Plain Sinhala+English messages for failures we control: online/config
+  update failed (existing configs kept), no network selected, connection
+  failed. Raw technical detail goes to Logs only.

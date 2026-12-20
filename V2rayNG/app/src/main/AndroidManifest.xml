@@ -66,6 +66,7 @@
         <activity
             android:name=".ui.mobile.main.MainActivity"
             android:exported="true"
+            android:theme="@style/NexSplashTheme"
             android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

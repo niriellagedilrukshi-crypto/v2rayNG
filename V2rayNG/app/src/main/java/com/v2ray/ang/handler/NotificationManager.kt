@@ -44,7 +44,8 @@ object NotificationManager {
      * @param currentConfig The current profile configuration.
      */
     fun startSpeedNotification() {
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_SPEED_ENABLED) != true) return
+        // NexVPN: speed in the notification is always on (the old settings
+        // toggle is hidden from users).
         if (speedNotificationJob != null || CoreServiceManager.isRunning() == false) return
 
         var lastZeroSpeed = false
@@ -94,14 +95,15 @@ object NotificationManager {
         mBuilder = NotificationCompat.Builder(service, channelId)
             .setSmallIcon(R.drawable.ic_stat_name)
             .setContentTitle(currentConfig?.remarks ?: service.getString(R.string.app_name))
+            .setContentText("Connected")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentPendingIntent)
             .addAction(
-                R.drawable.ic_delete_24dp,
-                service.getString(R.string.notification_action_stop_v2ray),
+                R.drawable.ic_power_24dp,
+                "Disconnect",
                 stopV2RayPendingIntent
             )
             .addAction(
@@ -267,19 +269,10 @@ object NotificationManager {
         val directTotal = directUplink + directDownlink
         val zeroSpeed = proxyTotal + directTotal == 0L
         if (!zeroSpeed || !lastZeroSpeed) {
-            val text = StringBuilder()
-            appendSpeedString(
-                text, AppConfig.TAG_PROXY,
-                proxyUplink / sinceLastQueryInSeconds,
-                proxyDownlink / sinceLastQueryInSeconds
-            )
-
-            appendSpeedString(
-                text, AppConfig.TAG_DIRECT,
-                directUplink / sinceLastQueryInSeconds,
-                directDownlink / sinceLastQueryInSeconds
-            )
-            updateNotification(text.toString(), proxyTotal, directTotal)
+            val downSpeed = ((proxyDownlink + directDownlink) / sinceLastQueryInSeconds).toLong()
+            val upSpeed = ((proxyUplink + directUplink) / sinceLastQueryInSeconds).toLong()
+            val text = "\u2193 ${downSpeed.toSpeedString()}  \u2191 ${upSpeed.toSpeedString()}"
+            updateNotification(text, proxyTotal, directTotal)
         }
         lastQueryTime = queryTime
         return zeroSpeed

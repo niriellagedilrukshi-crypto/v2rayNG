@@ -14,6 +14,12 @@
 
     <style name="AppThemeDayNight" parent="AppThemeBase" />
 
+    <!-- Launch/splash theme for MainActivity: NexVPN logo on black. -->
+    <style name="NexSplashTheme" parent="AppThemeBase">
+        <item name="android:windowBackground">@drawable/nex_splash</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
     <style name="AppThemeDayNight.NoActionBar" parent="AppThemeBase" />
 
     <style name="AppThemeDayNight.NoActionBar.Translucent" parent="AppThemeBase">
