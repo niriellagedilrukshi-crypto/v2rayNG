@@ -22,8 +22,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -126,8 +127,7 @@ fun MainScreen(
         }
     }
     val searchQuery = uiState.searchQuery
-    var showImportMenu by remember { mutableStateOf(false) }
-    var showMoreMenu by remember { mutableStateOf(false) }
+    var showOnlineUpdateInfo by remember { mutableStateOf(false) }
     var showDelAllConfirm by remember { mutableStateOf(false) }
     var showDelDuplicateConfirm by remember { mutableStateOf(false) }
     var showDelInvalidConfirm by remember { mutableStateOf(false) }
@@ -185,6 +185,10 @@ fun MainScreen(
         onDismissRemove = { showRemoveConfirm = null },
         onConfirmRemove = { guid -> showRemoveConfirm = null; onAction(MainAction.RemoveServer(guid)) }
     )
+
+    if (showOnlineUpdateInfo) {
+        OnlineUpdateDialog(onDismiss = { showOnlineUpdateInfo = false })
+    }
 
     if (showSubscriptionUpdateDialog) {
         SubscriptionUpdateDialog(
@@ -312,48 +316,24 @@ fun MainScreen(
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Box {
-                                    IconButton(onClick = { showImportMenu = true }) {
-                                        Icon(painterResource(R.drawable.ic_add_24dp), contentDescription = "Import")
-                                    }
-                                    DropdownMenu(
-                                        expanded = showImportMenu,
-                                        onDismissRequest = { showImportMenu = false },
-                                        containerColor = MaterialTheme.colorScheme.surface
-                                    ) {
-                                        ImportMenuContent(onAction = { action ->
-                                            showImportMenu = false
-                                            onAction(action)
-                                        })
-                                    }
+                                Button(
+                                    onClick = { showOnlineUpdateInfo = true },
+                                    shape = RoundedCornerShape(50),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_cloud_download_24dp),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Config Update", maxLines = 1)
                                 }
-                                Box {
-                                    IconButton(onClick = { showMoreMenu = true }) {
-                                        Icon(painterResource(R.drawable.ic_more_vert_24dp), contentDescription = "More")
-                                    }
-                                    DropdownMenu(
-                                        expanded = showMoreMenu,
-                                        onDismissRequest = { showMoreMenu = false },
-                                        containerColor = MaterialTheme.colorScheme.surface
-                                    ) {
-                                        MoreMenuContent { action ->
-                                            showMoreMenu = false
-                                            when (action) {
-                                                MainMoreMenuAction.RestartService -> onAction(MainAction.RestartService)
-                                                MainMoreMenuAction.DeleteAll -> showDelAllConfirm = true
-                                                MainMoreMenuAction.DeleteDuplicate -> showDelDuplicateConfirm = true
-                                                MainMoreMenuAction.DeleteInvalid -> showDelInvalidConfirm = true
-                                                MainMoreMenuAction.ExportAll -> onAction(MainAction.ExportAll)
-                                                MainMoreMenuAction.LocateSelected -> onAction(MainAction.LocateSelectedServer)
-                                                MainMoreMenuAction.SortByTestResults -> onAction(MainAction.SortByTestResults)
-                                                MainMoreMenuAction.TestAll -> onAction(MainAction.TestAllServers)
-                                                MainMoreMenuAction.TestAllRealPing -> onAction(MainAction.TestRealAllServers)
-                                                MainMoreMenuAction.UpdateSubscriptions -> onAction(MainAction.UpdateSubscriptions)
-                                                MainMoreMenuAction.UpdateSubscriptionsMore -> showSubscriptionUpdateDialog = true
-                                            }
-                                        }
-                                    }
-                                }
+                                Spacer(Modifier.width(4.dp))
                                 IconButton(onClick = { showNetworkList = false }) {
                                     Icon(painterResource(R.drawable.ic_close_24dp), contentDescription = "Close")
                                 }
@@ -391,7 +371,7 @@ fun MainScreen(
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            "Tap + to import a config, or use Online Update.",
+                                            "Tap Config Update, or use Clipboard Update in the Dashboard.",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

@@ -72,14 +72,7 @@ fun MainDrawerContent(
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }
 
     if (showOnlineUpdateInfo) {
-        AlertDialog(
-            onDismissRequest = { showOnlineUpdateInfo = false },
-            title = { Text("Online Update") },
-            text = { Text("Online Update is not set up yet. The config link has not been added to the app.") },
-            confirmButton = {
-                TextButton(onClick = { showOnlineUpdateInfo = false }) { Text("OK") }
-            }
-        )
+        OnlineUpdateDialog(onDismiss = { showOnlineUpdateInfo = false })
     }
 
     ModalDrawerSheet(
@@ -174,4 +167,18 @@ fun MainDrawerContent(
             )
         }
     }
+}
+// Shared Online Update entry point: Dashboard item and the Network sheet's
+// Config Update button both show this. When the config link is wired up in
+// Phase 2, replace this placeholder here and both entry points work.
+@Composable
+internal fun OnlineUpdateDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Online Update") },
+        text = { Text("Online Update is not set up yet. The config link has not been added to the app.") },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("OK") }
+        }
+    )
 }
