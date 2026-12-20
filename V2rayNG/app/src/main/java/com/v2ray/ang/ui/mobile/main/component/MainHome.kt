@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -228,17 +229,31 @@ fun MainHome(
         )
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(nexBackgroundBrush)
     ) {
+        // Fit-to-screen sizing: emblem, power button and gaps scale with the
+        // available height so a normal portrait phone shows everything with
+        // no scrolling. Scrolling is only a fallback on very short screens.
+        val availH = maxHeight
+        val scrollable = availH < 600.dp
+        val emblemBoxH = (availH * 0.235f).coerceIn(126.dp, 190.dp) *
+            if (hasConfigs) 1f else 0.52f
+        val emblemSize = emblemBoxH * 0.76f
+        val powerOuter = (availH * 0.165f).coerceIn(102.dp, 132.dp)
+        val powerInner = powerOuter * 0.85f
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .then(
+                    if (scrollable) Modifier.verticalScroll(rememberScrollState())
+                    else Modifier
+                )
+                .padding(horizontal = 22.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (scrollable) Arrangement.Top else Arrangement.SpaceBetween
         ) {
             Text(
                 text = "DURATION",
@@ -250,7 +265,7 @@ fun MainHome(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = formatElapsed(elapsedSeconds),
-                style = MaterialTheme.typography.displaySmall,
+                style = MaterialTheme.typography.headlineLarge,
                 fontWeight = FontWeight.Light,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -269,20 +284,20 @@ fun MainHome(
                 )
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(4.dp))
 
             // Logo emblem over a faint dotted globe.
             Box(
-                modifier = Modifier.fillMaxWidth().height(196.dp),
+                modifier = Modifier.fillMaxWidth().height(emblemBoxH),
                 contentAlignment = Alignment.Center
             ) {
                 DottedGlobe(
                     color = if (isRunning) nexTeal else nexBlue,
-                    modifier = Modifier.fillMaxWidth().height(196.dp)
+                    modifier = Modifier.fillMaxWidth().height(emblemBoxH)
                 )
                 Box(
                     Modifier
-                        .size(148.dp)
+                        .size(emblemSize)
                         .shadow(18.dp, CircleShape, ambientColor = accent, spotColor = accent)
                         .clip(CircleShape)
                         .background(
@@ -296,7 +311,7 @@ fun MainHome(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = "N",
-                            fontSize = 64.sp,
+                            fontSize = (emblemSize.value * 0.43f).sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = nexTeal
                         )
@@ -311,7 +326,7 @@ fun MainHome(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(6.dp))
 
             // Three-column row: Config Version | Status | IP
             Surface(
@@ -321,7 +336,7 @@ fun MainHome(
                 color = nexGlass
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     InfoColumn(
@@ -347,7 +362,7 @@ fun MainHome(
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(3.dp))
             Text(
                 text = configInfoText,
                 style = MaterialTheme.typography.bodySmall,
@@ -358,7 +373,7 @@ fun MainHome(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(8.dp))
 
             if (!hasConfigs) {
                 Surface(
@@ -402,7 +417,7 @@ fun MainHome(
                         }
                     }
                 }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(8.dp))
             }
 
             // Full-width pill Network row.
@@ -416,11 +431,11 @@ fun MainHome(
                 color = nexGlass
             ) {
                 Row(
-                    modifier = Modifier.padding(start = 18.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(start = 18.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape)
+                        Modifier.size(40.dp).clip(CircleShape)
                             .background(nexTeal.copy(alpha = 0.16f)),
                         Alignment.Center
                     ) {
@@ -464,7 +479,7 @@ fun MainHome(
                         )
                     }
                     Box(
-                        Modifier.size(40.dp).clip(CircleShape)
+                        Modifier.size(36.dp).clip(CircleShape)
                             .background(nexTeal.copy(alpha = 0.18f))
                             .border(1.dp, nexTeal.copy(alpha = 0.45f), CircleShape),
                         Alignment.Center
@@ -479,7 +494,7 @@ fun MainHome(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
 
             // Download / Upload pill, split in the middle: live speed + total.
             Surface(
@@ -489,7 +504,7 @@ fun MainHome(
                 color = nexGlass
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SpeedColumn(
@@ -512,26 +527,26 @@ fun MainHome(
                 }
             }
 
-            Spacer(Modifier.height(26.dp))
+            Spacer(Modifier.height(12.dp))
 
             // Large circular power button with outer ring.
             Box(contentAlignment = Alignment.Center) {
                 if (isRunning) {
                     Box(
                         Modifier
-                            .size(118.dp)
+                            .size(powerOuter * 0.9f)
                             .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
                             .border(2.dp, nexTeal.copy(alpha = pulseAlpha), CircleShape)
                     )
                 }
                 Box(
                     Modifier
-                        .size(132.dp)
+                        .size(powerOuter)
                         .border(2.dp, accent.copy(alpha = if (powerEnabled) 0.55f else 0.25f), CircleShape)
                 )
                 Box(
                     modifier = Modifier
-                        .size(112.dp)
+                        .size(powerInner)
                         .shadow(
                             elevation = if (isRunning) 24.dp else 8.dp,
                             shape = CircleShape,
@@ -562,11 +577,11 @@ fun MainHome(
                             !powerEnabled -> Color(0xFF6B7A76)
                             else -> nexRed
                         },
-                        modifier = Modifier.size(52.dp)
+                        modifier = Modifier.size(powerInner * 0.46f)
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(5.dp))
             Text(
                 text = when {
                     isRunning -> "Tap to disconnect"
@@ -578,7 +593,7 @@ fun MainHome(
                 color = if (powerEnabled) MaterialTheme.colorScheme.onSurfaceVariant else nexAmber,
                 textAlign = TextAlign.Center
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(2.dp))
         }
     }
 }
