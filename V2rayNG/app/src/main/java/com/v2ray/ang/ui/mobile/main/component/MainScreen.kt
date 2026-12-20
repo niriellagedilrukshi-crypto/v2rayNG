@@ -281,6 +281,10 @@ fun MainScreen(
                     Box(
                         Modifier
                             .fillMaxSize()
+                            // Respect the scaffold padding so the sheet starts
+                            // below the top bar instead of sliding under it
+                            // (which clipped the Config Update button).
+                            .padding(innerPadding)
                             .background(Color.Black.copy(alpha = 0.6f))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -291,8 +295,8 @@ fun MainScreen(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .fillMaxWidth()
-                                .fillMaxHeight(0.92f)
-                                .padding(horizontal = 14.dp, vertical = 28.dp)
+                                .fillMaxHeight(0.96f)
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(MaterialTheme.colorScheme.surface)
                                 .border(
@@ -304,7 +308,7 @@ fun MainScreen(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
                                 ) { }
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                                .padding(horizontal = 16.dp, vertical = 16.dp)
                         ) {
                             Row(
                                 Modifier.fillMaxWidth(),

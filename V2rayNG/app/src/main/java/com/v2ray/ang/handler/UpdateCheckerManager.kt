@@ -61,6 +61,7 @@ object UpdateCheckerManager {
                 latestVersion = "Build $latestBuild",
                 releaseNotes = latestRelease.body,
                 downloadUrl = asset?.browserDownloadUrl,
+                downloadSize = asset?.size ?: 0,
                 isPreRelease = latestRelease.prerelease
             )
         } else {
