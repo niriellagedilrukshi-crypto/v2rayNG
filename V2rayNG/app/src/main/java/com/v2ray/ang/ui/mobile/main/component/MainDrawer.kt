@@ -217,7 +217,7 @@ private fun DashboardItem(
         )
     }
 }
-}
+
 // Shared Online Update entry point: Dashboard item and the Network sheet's
 // Config Update button both show this. Fetches the fixed config list baked
 // into the app (OnlineUpdateManager) and replaces only online-fetched
