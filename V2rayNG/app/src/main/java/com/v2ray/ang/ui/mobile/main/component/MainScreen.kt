@@ -41,8 +41,10 @@ import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.main.MainAction
+import com.v2ray.ang.ui.mobile.main.MainStatus
 import com.v2ray.ang.vm.MainViewModel
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -70,8 +72,23 @@ fun MainScreen(
     val selectedProfile = remember(selectedGuid, groups) {
         selectedGuid?.let { MmkvManager.decodeServerConfig(it) }
     }
-    val selectedPingMillis = remember(selectedGuid, groups) {
+    val storedPingMillis = remember(selectedGuid, groups) {
         selectedGuid?.let { MmkvManager.decodeServerAffiliationInfo(it)?.testDelayMillis } ?: 0L
+    }
+    // Live result of the automatic connection test below (ping + exit IP).
+    val liveTest = (uiState.status as? MainStatus.ConnectionTest)?.result
+    val selectedPingMillis = liveTest?.delayMillis?.takeIf { it > 0 } ?: storedPingMillis
+    val liveIpInfoText = liveTest?.ipAddress?.takeIf { it.isNotBlank() }?.let { ip ->
+        if (liveTest.country.isNullOrBlank()) "IP: $ip" else "IP: $ip \u00b7 ${liveTest.country}"
+    }
+    // Auto-run one connection test shortly after connecting (and when the
+    // selected config changes while connected) so Home shows ping + IP
+    // without the user hunting for a test button.
+    LaunchedEffect(isRunning, selectedGuid) {
+        if (isRunning && !selectedGuid.isNullOrEmpty()) {
+            delay(1500)
+            onAction(MainAction.TestCurrentServer)
+        }
     }
     // Filled by Online Update in Phase 2; placeholder until then.
     val configInfoText = remember {
@@ -226,6 +243,7 @@ fun MainScreen(
                         selectedProtocol = selectedProfile?.configType?.name,
                         selectedPingMillis = selectedPingMillis,
                         configInfoText = configInfoText,
+                        externalIpInfoText = liveIpInfoText,
                         onAction = onAction,
                         onOpenNetworkList = { showNetworkList = true },
                         modifier = Modifier.padding(innerPadding)

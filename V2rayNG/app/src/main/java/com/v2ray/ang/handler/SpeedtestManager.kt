@@ -54,41 +54,57 @@ object SpeedtestManager {
     }
 
     fun getRemoteIPInfo(): RemoteEndpointInfo? {
-        val url = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
-            .takeIf { !it.isNullOrBlank() } ?: AppConfig.IP_API_URL
-
+        val configured = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
+            .takeIf { !it.isNullOrBlank() }
+        // Try the configured/default endpoint first, then free no-key fallbacks.
+        // A single endpoint (e.g. ipapi.co) can be rate-limited or blocked
+        // through some tunnels, which left Home showing "IP: \u2014" forever.
+        val urls = listOfNotNull(
+            configured ?: AppConfig.IP_API_URL,
+            "https://api.ip.sb/geoip",
+            "https://ipapi.co/json/",
+            "http://ip-api.com/json/",
+            "https://api.ipify.org?format=json"
+        ).distinct()
         val proxyUsername = SettingsManager.getSocksUsername()
         val proxyPassword = SettingsManager.getSocksPassword()
         val httpPort = SettingsManager.getHttpPort()
-        if (httpPort == 0) return null
-        val content = HttpUtil.getUrlContent(
-            UrlContentRequest(
-                url = url,
-                timeout = 5000,
-                httpPort = httpPort,
-                proxyUsername = proxyUsername,
-                proxyPassword = proxyPassword
+        if (httpPort == 0) {
+            LogUtil.w(AppConfig.TAG, "IP info: local proxy port is 0, cannot fetch through tunnel")
+            return null
+        }
+        for (url in urls) {
+            val content = HttpUtil.getUrlContent(
+                UrlContentRequest(
+                    url = url,
+                    timeout = 6000,
+                    httpPort = httpPort,
+                    proxyUsername = proxyUsername,
+                    proxyPassword = proxyPassword
+                )
             )
-        ) ?: return null
-        val ipInfo = JsonUtil.fromJsonSafe(content, IPAPIInfo::class.java) ?: return null
-
-        val ip = listOf(
-            ipInfo.ip,
-            ipInfo.clientIp,
-            ipInfo.ip_addr,
-            ipInfo.query
-        ).firstOrNull { !it.isNullOrBlank() }
-
-        val country = listOf(
-            ipInfo.country_code,
-            ipInfo.country,
-            ipInfo.countryCode,
-            ipInfo.location?.country_code
-        ).firstOrNull { !it.isNullOrBlank() }
-
-        return RemoteEndpointInfo(
-            country = country,
-            ipAddress = ip,
-        )
+            if (content.isNullOrBlank()) {
+                LogUtil.w(AppConfig.TAG, "IP info: no response from $url via proxy port $httpPort")
+                continue
+            }
+            val ipInfo = JsonUtil.fromJsonSafe(content, IPAPIInfo::class.java)
+            if (ipInfo == null) {
+                LogUtil.w(AppConfig.TAG, "IP info: unparseable response from $url")
+                continue
+            }
+            val ip = listOf(ipInfo.ip, ipInfo.clientIp, ipInfo.ip_addr, ipInfo.query)
+                .firstOrNull { !it.isNullOrBlank() }
+            if (ip.isNullOrBlank()) {
+                LogUtil.w(AppConfig.TAG, "IP info: response from $url had no IP field")
+                continue
+            }
+            val country = listOf(
+                ipInfo.country_name, ipInfo.country, ipInfo.country_code,
+                ipInfo.countryCode, ipInfo.location?.country_code
+            ).firstOrNull { !it.isNullOrBlank() }
+            return RemoteEndpointInfo(country = country, ipAddress = ip)
+        }
+        LogUtil.w(AppConfig.TAG, "IP info: all endpoints failed via proxy port $httpPort")
+        return null
     }
 }

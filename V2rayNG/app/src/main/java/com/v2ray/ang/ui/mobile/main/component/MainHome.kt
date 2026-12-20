@@ -41,13 +41,12 @@ import com.v2ray.ang.R
 import com.v2ray.ang.ui.mobile.compose.colorFabActive
 import com.v2ray.ang.ui.mobile.compose.colorFabInactiveDark
 import com.v2ray.ang.ui.mobile.compose.colorFabInactiveLight
-import com.v2ray.ang.dto.UrlContentRequest
-import com.v2ray.ang.handler.SettingsManager
+import com.v2ray.ang.AppConfig
+import com.v2ray.ang.handler.SpeedtestManager
+import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.ui.mobile.main.MainAction
-import com.v2ray.ang.util.HttpUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -66,6 +65,7 @@ fun MainHome(
     selectedProtocol: String?,
     selectedPingMillis: Long = 0L,
     configInfoText: String = "Config: \u2014",
+    externalIpInfoText: String? = null,
     onAction: (MainAction) -> Unit,
     onOpenNetworkList: () -> Unit,
     modifier: Modifier = Modifier
@@ -97,41 +97,40 @@ fun MainHome(
         }
     }
 
-    // Public IP/country through the tunnel (via the local HTTP proxy, since the
-    // app itself is excluded from the VPN). Cached for the session, fails silently.
+    // Public IP/country through the tunnel (via the local proxy, since the
+    // app itself is excluded from the VPN). Retries with backoff because a
+    // single attempt 2s after connect often ran before the tunnel/DNS was
+    // ready or hit a rate-limited endpoint, leaving "IP: \u2014" forever.
     var ipInfoText by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     LaunchedEffect(isRunning) {
         if (!isRunning) {
             ipInfoText = null
             return@LaunchedEffect
         }
-        delay(2000)
-        val fetched = withContext(Dispatchers.IO) {
-            try {
-                val body = HttpUtil.getUrlContent(
-                    UrlContentRequest(
-                        url = "https://ipapi.co/json/",
-                        timeout = 8000,
-                        httpPort = SettingsManager.getHttpPort(),
-                        proxyUsername = SettingsManager.getSocksUsername(),
-                        proxyPassword = SettingsManager.getSocksPassword()
-                    )
-                )
-                if (body.isNullOrBlank()) null else {
-                    val json = JSONObject(body)
-                    val ip = json.optString("ip")
-                    val country = json.optString("country_name")
+        for (waitMs in listOf(1500L, 3000L, 6000L, 10000L, 15000L)) {
+            delay(waitMs)
+            val fetched = withContext(Dispatchers.IO) {
+                try {
+                    val info = SpeedtestManager.getRemoteIPInfo()
+                    val ip = info?.ipAddress
                     when {
-                        ip.isBlank() -> null
-                        country.isBlank() -> ip
-                        else -> "$ip \u00b7 $country"
+                        ip.isNullOrBlank() -> null
+                        info.country.isNullOrBlank() -> "IP: $ip"
+                        else -> "IP: $ip \u00b7 ${info.country}"
                     }
+                } catch (e: Exception) {
+                    LogUtil.w(AppConfig.TAG, "Home IP fetch failed: ${e.message}")
+                    null
                 }
-            } catch (e: Exception) {
-                null
+            }
+            if (fetched != null) {
+                ipInfoText = fetched
+                break
             }
         }
-        if (fetched != null) ipInfoText = fetched
+        if (ipInfoText == null) {
+            LogUtil.w(AppConfig.TAG, "Home IP fetch: all retries exhausted, showing placeholder")
+        }
     }
 
     Column(
@@ -168,7 +167,7 @@ fun MainHome(
         if (isRunning) {
             Spacer(Modifier.height(4.dp))
             Text(
-                text = ipInfoText ?: "IP: \u2014",
+                text = ipInfoText ?: externalIpInfoText ?: "IP: \u2014",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
