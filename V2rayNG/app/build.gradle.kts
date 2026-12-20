@@ -50,7 +50,11 @@ android {
 
     // DEBUG-ONLY signing key, committed on purpose so every CI debug build is
     // signed with the same key and updates install in place. This is NOT a
-    // release key: create a real, private release keystore before distribution.
+    // release key.
+    // Release signing: the private NexVPN release keystore is supplied by CI
+    // from GitHub Actions secrets (RELEASE_KEYSTORE_B64 etc.), decoded to a
+    // temp file whose path/passwords arrive via environment variables. The
+    // keystore and its passwords are never committed to this public repo.
     signingConfigs {
         getByName("debug") {
             storeFile = file("debug.keystore")
@@ -59,6 +63,16 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        create("release") {
+            val keystorePath = System.getenv("RELEASE_KEYSTORE_PATH")
+            if (!keystorePath.isNullOrEmpty()) {
+                storeFile = file(keystorePath)
+                storeType = "PKCS12"
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: "nexvpn"
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -66,6 +80,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
+            // Signed with the private release key when CI provides it;
+            // otherwise falls back to the debug key so local release builds work.
+            signingConfig = if (!System.getenv("RELEASE_KEYSTORE_PATH").isNullOrEmpty())
+                signingConfigs.getByName("release")
+            else
+                signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

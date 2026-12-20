@@ -1,4 +1,4 @@
-name: Build Debug APK
+name: Build NexVPN APK
 
 on:
   workflow_dispatch:
@@ -85,22 +85,41 @@ jobs:
         distribution: 'temurin'
         java-version: '21'
 
-    - name: Build debug APK
+    # Release signing: when the RELEASE_KEYSTORE_B64 secret exists, build the
+    # release variant signed with the private NexVPN release key. Until the
+    # secrets are added in GitHub (Settings > Secrets and variables > Actions),
+    # fall back to the committed debug key so builds keep working.
+    - name: Build APK
+      env:
+        RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+        RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
       run: |
         cd ${{ github.workspace }}/V2rayNG
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
-        ./gradlew assembleFdroidDebug -PNDK_VERSION="$NDK_VERSION" -PBUILD_NUMBER="${{ github.run_number }}"
+        if [ -n "$RELEASE_KEYSTORE_B64" ]; then
+          echo "$RELEASE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nexvpn-release.keystore"
+          export RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/nexvpn-release.keystore"
+          echo "SIGNING=release" >> $GITHUB_ENV
+          echo "Building RELEASE-signed APK"
+          ./gradlew assembleFdroidRelease -PNDK_VERSION="$NDK_VERSION" -PBUILD_NUMBER="${{ github.run_number }}"
+        else
+          echo "SIGNING=debug" >> $GITHUB_ENV
+          echo "::warning::RELEASE_KEYSTORE_B64 secret not set - building DEBUG-signed APK"
+          ./gradlew assembleFdroidDebug -PNDK_VERSION="$NDK_VERSION" -PBUILD_NUMBER="${{ github.run_number }}"
+        fi
 
-    - name: Upload debug APKs
+    - name: Upload APKs
       uses: actions/upload-artifact@v7
       if: ${{ success() }}
       with:
-        name: debug-apks
-        path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/*/debug/*.apk
+        name: nexvpn-apks
+        path: ${{ github.workspace }}/V2rayNG/app/build/outputs/apk/*/*/*.apk
         if-no-files-found: error
 
-    - name: Publish debug release
+    - name: Publish release
       if: ${{ success() }}
       env:
         GH_TOKEN: ${{ github.token }}
@@ -111,6 +130,6 @@ jobs:
         gh release create "debug-${{ github.run_number }}" "$APK" \
           --repo "${{ github.repository }}" \
           --target "${{ github.sha }}" \
-          --title "NexVPN Debug build ${{ github.run_number }}" \
-          --notes "NexVPN debug APK (com.nexvpn.app) from branch sevennet-ui, commit ${{ github.sha }}." \
+          --title "NexVPN build ${{ github.run_number }} ($SIGNING-signed)" \
+          --notes "NexVPN $SIGNING-signed APK (com.nexvpn.app) from branch sevennet-ui, commit ${{ github.sha }}." \
           --prerelease

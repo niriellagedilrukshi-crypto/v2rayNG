@@ -179,3 +179,13 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 - Plain Sinhala+English messages for failures we control: online/config
   update failed (existing configs kept), no network selected, connection
   failed. Raw technical detail goes to Logs only.
+
+
+## Release signing (2026-12-20)
+- A private NexVPN release keystore was generated (PKCS12, alias `nexvpn`, CN=NexVPN, 10000-day validity, SHA-256 cert fingerprint E9:05:88:81:EB:B9:0D:70:F4:B4:C4:06:29:7D:28:86:0B:14:CD:86:31:03:F1:80:98:D0:48:E7:E8:EB:6A:FF).
+- It must NEVER be committed to this public repo. CI reads it from GitHub Actions secrets: `RELEASE_KEYSTORE_B64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_PASSWORD`, `RELEASE_KEY_ALIAS`. The workflow builds `assembleFdroidRelease` release-signed when the secret exists, otherwise falls back to the debug key with a warning.
+- Backup of keystore + passwords is kept offline by Tharuka (local backup folder `~/workspace/vpn-app/release-keystore-backup/` on the Muse VM until handed over). **Losing this key/passwords ends in-place updates forever** — users would have to uninstall/reinstall.
+- First release-signed APK will NOT install over debug-signed builds (signature change): one last uninstall/reinstall, configs re-import via Config Update.
+
+## Android TV removed (2026-12-20)
+- All `ui/tv` screens, leanback launcher/feature, TV banner and TV tests removed. Phone-only app.
