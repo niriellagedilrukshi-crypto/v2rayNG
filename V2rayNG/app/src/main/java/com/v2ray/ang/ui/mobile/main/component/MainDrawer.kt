@@ -3,6 +3,12 @@ package com.v2ray.ang.ui.mobile.main.component
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,6 +45,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.OnlineUpdateManager
@@ -47,6 +56,11 @@ import kotlinx.coroutines.withContext
 import com.v2ray.ang.ui.mobile.compose.AppDivider
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
+import com.v2ray.ang.BuildConfig
+import com.v2ray.ang.ui.mobile.compose.nexBlue
+import com.v2ray.ang.ui.mobile.compose.nexGlass
+import com.v2ray.ang.ui.mobile.compose.nexGlassBorder
+import com.v2ray.ang.ui.mobile.compose.nexTeal
 import com.v2ray.ang.ui.mobile.main.MainAction
 
 enum class MainDestination(@DrawableRes val iconRes: Int, @StringRes val labelRes: Int) {
@@ -89,96 +103,120 @@ fun MainDrawerContent(
 
     ModalDrawerSheet(
         drawerState = drawerState,
-        modifier = Modifier.fillMaxWidth(0.75f),
-        drawerContainerColor = MaterialTheme.colorScheme.surface
+        modifier = Modifier.fillMaxWidth(0.78f),
+        drawerContainerColor = Color(0xFF050B0A),
+        drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
     ) {
         Column(
             modifier = Modifier
                 .verticalScroll(drawerScrollState)
                 .verticalScrollbar(drawerScrollState)
+                .padding(bottom = 16.dp)
         ) {
-            Surface(
+            // Brand header
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(180.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    val isDarkTheme = LocalDarkTheme.current
-                    Image(
-                        painter = painterResource(R.mipmap.ic_launcher_foreground),
-                        contentDescription = null,
-                        modifier = Modifier.size(120.dp),
-                        colorFilter = if (isDarkTheme) {
-                            ColorFilter.tint(Color.White, BlendMode.SrcIn)
-                        } else {
-                            null
-                        }
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(nexTeal.copy(alpha = 0.22f), Color.Transparent)
+                        )
                     )
+                    .padding(horizontal = 20.dp, vertical = 24.dp)
+            ) {
+                Column {
+                    Box(
+                        Modifier.size(64.dp).clip(RoundedCornerShape(18.dp))
+                            .background(nexTeal.copy(alpha = 0.16f))
+                            .border(1.dp, nexTeal.copy(alpha = 0.4f), RoundedCornerShape(18.dp)),
+                        Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(R.mipmap.ic_launcher_foreground),
+                            contentDescription = null,
+                            modifier = Modifier.size(52.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Text(
                         text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME} \u00b7 Build ${BuildConfig.BUILD_NUMBER}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
             Text(
                 text = "Dashboard",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp)
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = nexTeal,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
             )
-            NavigationDrawerItem(
-                label = { Text("Online Update") },
-                selected = false,
-                onClick = { showOnlineUpdateInfo = true },
-                icon = { Icon(painterResource(R.drawable.ic_cloud_download_24dp), contentDescription = null) },
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
-            NavigationDrawerItem(
-                label = { Text("Clipboard Update") },
-                selected = false,
-                onClick = { onAction(MainAction.ImportClipboard) },
-                icon = { Icon(painterResource(R.drawable.ic_refresh_24dp), contentDescription = null) },
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
-            NavigationDrawerItem(
-                label = { Text("Offline Update") },
-                selected = false,
-                onClick = { onAction(MainAction.ImportConfigLocal) },
-                icon = { Icon(painterResource(R.drawable.ic_file_24dp), contentDescription = null) },
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
-            NavigationDrawerItem(
-                label = { Text("Clear Data") },
-                selected = false,
-                onClick = onClearData,
-                icon = { Icon(painterResource(R.drawable.ic_delete_24dp), contentDescription = null) },
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
-            drawerItems.forEach { item ->
-                NavigationDrawerItem(
-                    label = { Text(stringResource(item.labelRes)) },
-                    selected = false,
-                    onClick = { onNavigate(item) },
-                    icon = { Icon(painterResource(item.iconRes), contentDescription = null) },
-                    modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-                )
+            DashboardItem(R.drawable.ic_cloud_download_24dp, "Online Update") {
+                showOnlineUpdateInfo = true
             }
+            DashboardItem(R.drawable.ic_refresh_24dp, "Clipboard Update") {
+                onAction(MainAction.ImportClipboard)
+            }
+            DashboardItem(R.drawable.ic_file_24dp, "Offline Update") {
+                onAction(MainAction.ImportConfigLocal)
+            }
+            DashboardItem(R.drawable.ic_delete_24dp, "Clear Data") { onClearData() }
+            drawerItems.forEach { item ->
+                DashboardItem(item.iconRes, stringResource(item.labelRes)) { onNavigate(item) }
+            }
+            Spacer(Modifier.height(10.dp))
             AppDivider()
-            NavigationDrawerItem(
-                label = { Text("Exit") },
-                selected = false,
-                onClick = { onAction(MainAction.Exit) },
-                icon = { Icon(painterResource(R.drawable.ic_power_24dp), contentDescription = null) },
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
-            )
+            Spacer(Modifier.height(10.dp))
+            DashboardItem(R.drawable.ic_power_24dp, "Exit") { onAction(MainAction.Exit) }
         }
     }
+}
+
+@Composable
+private fun DashboardItem(
+    @DrawableRes iconRes: Int,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(nexGlass)
+            .border(1.dp, nexGlassBorder, RoundedCornerShape(16.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(CircleShape)
+                .background(nexTeal.copy(alpha = 0.15f)),
+            Alignment.Center
+        ) {
+            Icon(
+                painterResource(iconRes),
+                contentDescription = null,
+                tint = nexTeal,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
 }
 // Shared Online Update entry point: Dashboard item and the Network sheet's
 // Config Update button both show this. Fetches the fixed config list baked
@@ -198,6 +236,8 @@ internal fun OnlineUpdateDialog(onDismiss: () -> Unit, onUpdated: () -> Unit = {
 
     AlertDialog(
         onDismissRequest = { if (resultMessage != null) onDismiss() },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text("Online Update") },
         text = {
             val message = resultMessage

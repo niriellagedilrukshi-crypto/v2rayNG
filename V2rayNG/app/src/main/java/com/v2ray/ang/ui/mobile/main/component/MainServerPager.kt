@@ -1,5 +1,7 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -397,28 +400,32 @@ private fun ServerListItem(
     } else {
         null
     }
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(18.dp)
+    val cardBg by animateColorAsState(
+            targetValue = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            else Color.White.copy(alpha = 0.05f),
+            animationSpec = tween(300),
+            label = "cardBg"
+    )
+    val cardBorder by animateColorAsState(
+            targetValue = if (isSelected) MaterialTheme.colorScheme.primary
+            else Color.White.copy(alpha = 0.10f),
+            animationSpec = tween(300),
+            label = "cardBorder"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(
-                if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-            )
-            .border(
-                1.dp,
-                if (isSelected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                cardShape
-            )
+            .background(cardBg)
+            .border(1.dp, cardBorder, cardShape)
             .semantics {
                 if (selectedStateDescription != null) {
                     stateDescription = selectedStateDescription
                 }
             }
             .clickable { actions.select(row.guid) }
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

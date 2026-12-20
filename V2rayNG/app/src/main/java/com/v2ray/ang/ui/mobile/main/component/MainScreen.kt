@@ -1,5 +1,10 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -300,7 +305,11 @@ fun MainScreen(
                     modifier = Modifier.padding(innerPadding)
                 )
 
-                if (showNetworkList) {
+                AnimatedVisibility(
+                    visible = showNetworkList,
+                    enter = fadeIn() + slideInVertically(initialOffsetY = { it / 12 }),
+                    exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 12 })
+                ) {
                     // Network list as a sheet floating over Home: Home stays
                     // visible dimmed around it, like the reference app.
                     Box(
@@ -322,12 +331,12 @@ fun MainScreen(
                                 .fillMaxWidth()
                                 .fillMaxHeight(0.96f)
                                 .padding(horizontal = 14.dp, vertical = 12.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(MaterialTheme.colorScheme.surface)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                 .border(
                                     1.dp,
                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-                                    RoundedCornerShape(24.dp)
+                                    RoundedCornerShape(28.dp)
                                 )
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -376,7 +385,13 @@ fun MainScreen(
                                     Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = null)
                                 },
                                 singleLine = true,
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(18.dp),
+                                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                                ),
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(Modifier.height(12.dp))

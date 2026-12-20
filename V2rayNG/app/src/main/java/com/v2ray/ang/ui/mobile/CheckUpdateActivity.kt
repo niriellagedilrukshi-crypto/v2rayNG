@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -115,6 +116,7 @@ fun CheckUpdateScreen(
     if (showUpdateDialog && updateResult != null) {
         val result = updateResult!!
         AlertDialog(
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { viewModel.dismissUpdateDialog() },
             title = { Text(stringResource(R.string.update_new_version_found, result.latestVersion ?: "")) },
             text = {
@@ -144,12 +146,13 @@ fun CheckUpdateScreen(
                     Text(stringResource(R.string.action_cancel))
                 }
             },
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     }
 
     if (showInstallPermissionDialog) {
         AlertDialog(
+            shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showInstallPermissionDialog = false },
             title = { Text("Allow installs") },
             text = {
@@ -171,13 +174,14 @@ fun CheckUpdateScreen(
                     Text(stringResource(R.string.action_cancel))
                 }
             },
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
         )
     }
 
     when (downloadState.status) {
         CheckUpdateViewModel.DownloadStatus.DOWNLOADING -> {
             AlertDialog(
+            shape = RoundedCornerShape(24.dp),
                 onDismissRequest = { },
                 title = { Text("Downloading update") },
                 text = {
@@ -200,11 +204,12 @@ fun CheckUpdateScreen(
                         Text(stringResource(R.string.action_cancel))
                     }
                 },
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             )
         }
         CheckUpdateViewModel.DownloadStatus.FAILED -> {
             AlertDialog(
+            shape = RoundedCornerShape(24.dp),
                 onDismissRequest = { viewModel.clearDownloadState() },
                 title = { Text("Update download failed") },
                 text = {
@@ -225,7 +230,7 @@ fun CheckUpdateScreen(
                         Text(stringResource(R.string.action_cancel))
                     }
                 },
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
             )
         }
         else -> { }

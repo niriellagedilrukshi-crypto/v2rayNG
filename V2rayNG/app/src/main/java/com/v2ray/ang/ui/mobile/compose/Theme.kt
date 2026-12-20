@@ -5,7 +5,11 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -112,6 +116,22 @@ val colorFabInactiveDark = Color(0xFF646464) // Dark Gray
 val dividerColorLight = Color(0xFFE0E0E0) // Light Gray
 val dividerColorDark = Color(0xFF424242) // Dark Gray
 
+// NexVPN modern dark palette: near-black base, teal primary, blue accent.
+val nexTeal = Color(0xFF00C2A8)
+val nexBlue = Color(0xFF00B4D8)
+val nexGlass = Color.White.copy(alpha = 0.06f)
+val nexGlassBorder = Color.White.copy(alpha = 0.10f)
+val nexBackgroundBrush = Brush.verticalGradient(
+    colors = listOf(Color(0xFF04110F), Color(0xFF000000), Color(0xFF020A12))
+)
+val NexShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)
+
 object ThemeManager {
     private val _themeMode = MutableStateFlow(
         MmkvManager.decodeSettingsString(AppConfig.PREF_UI_MODE_NIGHT, "0") ?: "0"
@@ -180,7 +200,8 @@ fun AppTheme(
         LocalAppNotification provides AppNotificationManager
     ) {
         MaterialTheme(
-            colorScheme = colorScheme
+            colorScheme = colorScheme,
+            shapes = NexShapes
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 AppNotificationBridge()
