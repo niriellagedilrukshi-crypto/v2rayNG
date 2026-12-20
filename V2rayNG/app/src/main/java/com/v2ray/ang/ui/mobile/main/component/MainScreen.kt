@@ -1,8 +1,19 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
@@ -10,7 +21,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -31,11 +47,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
@@ -105,6 +126,8 @@ fun MainScreen(
         }
     }
     val searchQuery = uiState.searchQuery
+    var showImportMenu by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
     var showDelAllConfirm by remember { mutableStateOf(false) }
     var showDelDuplicateConfirm by remember { mutableStateOf(false) }
     var showDelInvalidConfirm by remember { mutableStateOf(false) }
@@ -198,9 +221,9 @@ fun MainScreen(
             contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
             topBar = {
                 MainTopBar(
-                    title = if (showNetworkList) "Network" else null,
-                    showListActions = showNetworkList,
-                    onBackToHome = if (showNetworkList) ({ showNetworkList = false }) else null,
+                    title = null,
+                    showListActions = false,
+                    onBackToHome = null,
                     isLoading = isLoading,
                     showSearch = showSearch,
                     searchQuery = searchQuery,
@@ -234,66 +257,170 @@ fun MainScreen(
             val layoutDirection = LocalLayoutDirection.current
 
             Box(Modifier.fillMaxSize()) {
-                if (!showNetworkList) {
-                    MainHome(
-                        displayText = displayText,
-                        isRunning = isRunning,
-                        isDarkTheme = isDarkTheme,
-                        selectedName = selectedProfile?.remarks,
-                        selectedProtocol = selectedProfile?.configType?.name,
-                        selectedPingMillis = selectedPingMillis,
-                        configInfoText = configInfoText,
-                        externalIpInfoText = liveIpInfoText,
-                        onAction = onAction,
-                        onOpenNetworkList = { showNetworkList = true },
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                } else if (groups.isNotEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(
-                                start = innerPadding.calculateStartPadding(layoutDirection),
-                                top = innerPadding.calculateTopPadding(),
-                                end = innerPadding.calculateEndPadding(layoutDirection)
-                            )
-                    ) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { onAction(MainAction.Search(it)) },
-                            placeholder = { Text("Search configs") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
-                        HorizontalPager(
-                            state = pagerState,
-                            modifier = Modifier.fillMaxSize(),
-                            userScrollEnabled = true,
-                            beyondViewportPageCount = 1,
-                            key = { page -> groups.getOrNull(page)?.id ?: "group-page-$page" }
-                        ) { page ->
-                            val group = groups.getOrNull(page) ?: return@HorizontalPager
+                MainHome(
+                    displayText = displayText,
+                    isRunning = isRunning,
+                    isDarkTheme = isDarkTheme,
+                    selectedName = selectedProfile?.remarks,
+                    selectedProtocol = selectedProfile?.configType?.name,
+                    selectedPingMillis = selectedPingMillis,
+                    configInfoText = configInfoText,
+                    externalIpInfoText = liveIpInfoText,
+                    onAction = onAction,
+                    onOpenNetworkList = { showNetworkList = true },
+                    modifier = Modifier.padding(innerPadding)
+                )
 
-                            GroupPagerPage(
-                                groupId = group.id,
-                                mainViewModel = mainViewModel,
-                                selectedGuid = selectedGuid,
-                                locateTarget = uiState.locateTarget,
-                                doubleColumnDisplay = doubleColumnDisplay,
-                                searchQuery = searchQuery,
-                                onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
-                                onShareServer = { _, _ -> },
-                                onMoreServer = { _, _ -> },
-                                onRemoveServer = removeServer,
-                                contentPadding = PaddingValues(
-                                    start = 0.dp,
-                                    top = 0.dp,
-                                    end = 0.dp,
-                                    bottom = 8.dp
+                if (showNetworkList) {
+                    // Network list as a sheet floating over Home: Home stays
+                    // visible dimmed around it, like the reference app.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.6f))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { showNetworkList = false }
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .fillMaxWidth()
+                                .fillMaxHeight(0.92f)
+                                .padding(horizontal = 14.dp, vertical = 28.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                    RoundedCornerShape(24.dp)
                                 )
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { }
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Network",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box {
+                                    IconButton(onClick = { showImportMenu = true }) {
+                                        Icon(painterResource(R.drawable.ic_add_24dp), contentDescription = "Import")
+                                    }
+                                    DropdownMenu(
+                                        expanded = showImportMenu,
+                                        onDismissRequest = { showImportMenu = false },
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    ) {
+                                        ImportMenuContent(onAction = { action ->
+                                            showImportMenu = false
+                                            onAction(action)
+                                        })
+                                    }
+                                }
+                                Box {
+                                    IconButton(onClick = { showMoreMenu = true }) {
+                                        Icon(painterResource(R.drawable.ic_more_vert_24dp), contentDescription = "More")
+                                    }
+                                    DropdownMenu(
+                                        expanded = showMoreMenu,
+                                        onDismissRequest = { showMoreMenu = false },
+                                        containerColor = MaterialTheme.colorScheme.surface
+                                    ) {
+                                        MoreMenuContent { action ->
+                                            showMoreMenu = false
+                                            when (action) {
+                                                MainMoreMenuAction.RestartService -> onAction(MainAction.RestartService)
+                                                MainMoreMenuAction.DeleteAll -> showDelAllConfirm = true
+                                                MainMoreMenuAction.DeleteDuplicate -> showDelDuplicateConfirm = true
+                                                MainMoreMenuAction.DeleteInvalid -> showDelInvalidConfirm = true
+                                                MainMoreMenuAction.ExportAll -> onAction(MainAction.ExportAll)
+                                                MainMoreMenuAction.LocateSelected -> onAction(MainAction.LocateSelectedServer)
+                                                MainMoreMenuAction.SortByTestResults -> onAction(MainAction.SortByTestResults)
+                                                MainMoreMenuAction.TestAll -> onAction(MainAction.TestAllServers)
+                                                MainMoreMenuAction.TestAllRealPing -> onAction(MainAction.TestRealAllServers)
+                                                MainMoreMenuAction.UpdateSubscriptions -> onAction(MainAction.UpdateSubscriptions)
+                                                MainMoreMenuAction.UpdateSubscriptionsMore -> showSubscriptionUpdateDialog = true
+                                            }
+                                        }
+                                    }
+                                }
+                                IconButton(onClick = { showNetworkList = false }) {
+                                    Icon(painterResource(R.drawable.ic_close_24dp), contentDescription = "Close")
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { onAction(MainAction.Search(it)) },
+                                placeholder = { Text("Search network name") },
+                                leadingIcon = {
+                                    Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = null)
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth()
                             )
+                            Spacer(Modifier.height(12.dp))
+                            if (groups.isEmpty()) {
+                                Box(
+                                    Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(
+                                            painterResource(R.drawable.ic_globe_24dp),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(48.dp)
+                                        )
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(
+                                            "No networks yet",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(
+                                            "Tap + to import a config, or use Online Update.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            } else {
+                                HorizontalPager(
+                                    state = pagerState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    userScrollEnabled = true,
+                                    beyondViewportPageCount = 1,
+                                    key = { page -> groups.getOrNull(page)?.id ?: "group-page-$page" }
+                                ) { page ->
+                                    val group = groups.getOrNull(page) ?: return@HorizontalPager
+                                    GroupPagerPage(
+                                        groupId = group.id,
+                                        mainViewModel = mainViewModel,
+                                        selectedGuid = selectedGuid,
+                                        locateTarget = uiState.locateTarget,
+                                        doubleColumnDisplay = doubleColumnDisplay,
+                                        searchQuery = searchQuery,
+                                        onSelectServer = { guid -> onAction(MainAction.SelectServer(guid)) },
+                                        onShareServer = { _, _ -> },
+                                        onMoreServer = { _, _ -> },
+                                        onRemoveServer = removeServer,
+                                        contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
