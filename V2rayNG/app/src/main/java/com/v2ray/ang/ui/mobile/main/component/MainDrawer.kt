@@ -97,15 +97,6 @@ fun MainDrawerContent(
     val drawerScrollState = rememberScrollState()
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
-    var showAnnouncements by remember { mutableStateOf(false) }
-
-    if (showAnnouncements) {
-        AnnouncementsDialog(
-            onDismiss = { showAnnouncements = false },
-            onAnnouncementSeen = onAnnouncementSeen
-        )
-    }
-
     if (showGuide) {
         NexGuideDialog(onDismiss = { showGuide = false })
     }
@@ -178,20 +169,10 @@ fun MainDrawerContent(
             DashboardItem(R.drawable.ic_cloud_download_24dp, "Online Update") {
                 showOnlineUpdateInfo = true
             }
-            DashboardItem(R.drawable.ic_refresh_24dp, "Clipboard Update") {
-                onAction(MainAction.ImportClipboard)
-            }
-            DashboardItem(R.drawable.ic_file_24dp, "Offline Update") {
-                onAction(MainAction.ImportConfigLocal)
-            }
             DashboardItem(R.drawable.ic_delete_24dp, "Clear Data") { onClearData() }
             drawerItems.forEach { item ->
                 DashboardItem(item.iconRes, stringResource(item.labelRes)) { onNavigate(item) }
             }
-            DashboardItem(
-                R.drawable.ic_promotion_24dp,
-                "\u0db1\u0dd2\u0dc0ේ\u0daf\u0db1 / Announcements"
-            ) { showAnnouncements = true }
             DashboardItem(
                 R.drawable.ic_about_24dp,
                 "\u0d8b\u0db4\u0dafේ\u0dc3් / Help"
@@ -333,7 +314,7 @@ internal fun AnnouncementDialog(
     )
 }
 
-// Drawer "Announcements" item: fetch fresh and show the latest announcement
+// Bell icon: fetch fresh and show the latest announcement
 // again (cached copy when offline), or a plain message when there is none.
 @Composable
 internal fun AnnouncementsDialog(

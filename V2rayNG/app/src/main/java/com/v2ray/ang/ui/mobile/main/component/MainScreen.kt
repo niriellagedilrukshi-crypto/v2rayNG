@@ -185,7 +185,7 @@ fun MainScreen(
     // AnnouncementManager); a new announcement pops up once and
     // dismissing marks it seen. An unseen announcement found in the
     // background instead lights the bell badge on the top bar, and
-    // tapping the bell (or the drawer item) re-opens it. Waits until
+    // tapping the bell re-opens it. Waits until
     // the first-open guide is dismissed.
     val context = LocalContext.current
     var announcement by remember {
@@ -606,7 +606,7 @@ fun MainScreen(
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            "Tap Config Update, or use Clipboard Update in the Dashboard.",
+                                            "Tap Config Update to get configs.",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
