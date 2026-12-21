@@ -238,12 +238,15 @@ fun MainHome(
         // available height so a normal portrait phone shows everything with
         // no scrolling. Scrolling is only a fallback on very short screens.
         val availH = maxHeight
-        val scrollable = availH < 600.dp
-        val emblemBoxH = (availH * 0.235f).coerceIn(126.dp, 190.dp) *
-            if (hasConfigs) 1f else 0.52f
-        val emblemSize = emblemBoxH * 0.76f
-        val powerOuter = (availH * 0.165f).coerceIn(102.dp, 132.dp)
-        val powerInner = powerOuter * 0.85f
+        val scrollable = availH < 680.dp
+        // Reference proportions: emblem ~38% of screen width, power button
+        // ~42%, tall pill rows. Height-relative with clamps so one screen
+        // still fits without scrolling on a normal portrait phone.
+        val emblemBoxH = (availH * 0.26f).coerceIn(145.dp, 200.dp) *
+            if (hasConfigs) 1f else 0.60f
+        val emblemSize = emblemBoxH * 0.80f
+        val powerOuter = (availH * 0.20f).coerceIn(134.dp, 164.dp)
+        val powerInner = powerOuter * 0.86f
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -251,7 +254,7 @@ fun MainHome(
                     if (scrollable) Modifier.verticalScroll(rememberScrollState())
                     else Modifier
                 )
-                .padding(horizontal = 22.dp, vertical = 8.dp),
+                .padding(horizontal = 22.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = if (scrollable) Arrangement.Top else Arrangement.SpaceBetween
         ) {
@@ -284,7 +287,7 @@ fun MainHome(
                 )
             }
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
 
             // Logo emblem over a faint dotted globe.
             Box(
@@ -305,7 +308,7 @@ fun MainHome(
                                 listOf(Color(0xFF0B1F1C), Color(0xFF04090A))
                             )
                         )
-                        .border(2.dp, accent.copy(alpha = 0.75f), CircleShape),
+                        .border(2.5.dp, accent.copy(alpha = 0.75f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -326,7 +329,7 @@ fun MainHome(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
 
             // Three-column row: Config Version | Status | IP
             Surface(
@@ -336,13 +339,15 @@ fun MainHome(
                 color = nexGlass
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     InfoColumn(
                         label = "CONFIG",
                         value = configVersionText,
                         valueColor = MaterialTheme.colorScheme.onSurface,
+                        subValue = configInfoText.substringAfter("\u00b7", "")
+                            .trim().takeIf { it.isNotBlank() },
                         modifier = Modifier.weight(1f)
                     )
                     InfoDivider()
@@ -362,18 +367,8 @@ fun MainHome(
                     )
                 }
             }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = configInfoText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth()
-            )
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(12.dp))
 
             if (!hasConfigs) {
                 Surface(
@@ -431,11 +426,11 @@ fun MainHome(
                 color = nexGlass
             ) {
                 Row(
-                    modifier = Modifier.padding(start = 18.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+                    modifier = Modifier.padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
-                        Modifier.size(40.dp).clip(CircleShape)
+                        Modifier.size(46.dp).clip(CircleShape)
                             .background(nexTeal.copy(alpha = 0.16f)),
                         Alignment.Center
                     ) {
@@ -443,7 +438,7 @@ fun MainHome(
                             painterResource(R.drawable.ic_globe_24dp),
                             contentDescription = null,
                             tint = nexTeal,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(27.dp)
                         )
                     }
                     Spacer(Modifier.width(14.dp))
@@ -479,7 +474,7 @@ fun MainHome(
                         )
                     }
                     Box(
-                        Modifier.size(36.dp).clip(CircleShape)
+                        Modifier.size(42.dp).clip(CircleShape)
                             .background(nexTeal.copy(alpha = 0.18f))
                             .border(1.dp, nexTeal.copy(alpha = 0.45f), CircleShape),
                         Alignment.Center
@@ -494,7 +489,7 @@ fun MainHome(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
             // Download / Upload pill, split in the middle: live speed + total.
             Surface(
@@ -504,7 +499,7 @@ fun MainHome(
                 color = nexGlass
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SpeedColumn(
@@ -515,7 +510,7 @@ fun MainHome(
                         color = nexTeal,
                         modifier = Modifier.weight(1f)
                     )
-                    Box(Modifier.width(1.dp).height(46.dp).background(nexGlassBorder))
+                    Box(Modifier.width(1.dp).height(52.dp).background(nexGlassBorder))
                     SpeedColumn(
                         arrow = "\u2191",
                         label = "Upload",
@@ -527,7 +522,7 @@ fun MainHome(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(14.dp))
 
             // Large circular power button with outer ring.
             Box(contentAlignment = Alignment.Center) {
@@ -542,7 +537,7 @@ fun MainHome(
                 Box(
                     Modifier
                         .size(powerOuter)
-                        .border(2.dp, accent.copy(alpha = if (powerEnabled) 0.55f else 0.25f), CircleShape)
+                        .border(3.dp, accent.copy(alpha = if (powerEnabled) 0.55f else 0.25f), CircleShape)
                 )
                 Box(
                     modifier = Modifier
@@ -581,7 +576,7 @@ fun MainHome(
                     )
                 }
             }
-            Spacer(Modifier.height(5.dp))
+            Spacer(Modifier.height(7.dp))
             Text(
                 text = when {
                     isRunning -> "Tap to disconnect"
