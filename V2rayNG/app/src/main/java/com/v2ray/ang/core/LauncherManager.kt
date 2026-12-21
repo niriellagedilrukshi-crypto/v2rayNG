@@ -138,8 +138,8 @@ object LauncherManager {
 
     @Throws(Exception::class)
     private fun startContextService(context: Context) {
-        // Note: isRunning check is removed here to avoid loading Native libraries in the UI process.
-        // The check is performed in CoreServiceManager when the service starts in the daemon process.
+        // Note: no isRunning check here; CoreServiceManager performs it
+        // when the service starts (same main process since build 39).
 
         val guid = MmkvManager.getSelectServer()
             ?: run {
@@ -217,9 +217,11 @@ object LauncherManager {
     }
 
     /**
-     * Starts the daemon foreground service, recovering once from a failed
-     * start (e.g. Android reporting the :daemon process as "bad" after an
-     * update or crash, which force-stop used to be needed to clear).
+     * Starts the foreground service, recovering once from a failed start.
+     * The service runs in the main process (build 39): the old separate
+     * :daemon process could be marked "bad" by Android after an update or
+     * crash and then refuse to launch at all, leaving users unable to
+     * connect even after force-stop.
      * The first failure stops any half-started service, waits briefly and
      * retries once automatically. Raw Android error text is logged only;
      * users get a plain Sinhala+English message with a Retry action, and
@@ -240,7 +242,7 @@ object LauncherManager {
         val appContext = context.applicationContext
         recoveryScope.launch {
             try {
-                // Clear any half-started/bad daemon process record, then retry.
+                // Clear any half-started service, then retry.
                 runCatching { MessageHelper.sendMsg2Service(appContext, AppConfig.MSG_STATE_STOP, "") }
                 runCatching { appContext.stopService(intent) }
                 delay(800)

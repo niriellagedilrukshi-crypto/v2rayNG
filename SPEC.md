@@ -257,3 +257,21 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   Tap opens the matching popup; snooze prevents re-notify; showing
   the popup or applying/updating cancels the notification.
   POST_NOTIFICATIONS denial degrades to popup-only.
+
+## Single-process service (2026-12-21, build 39)
+- CoreVpnService/CoreProxyOnlyService/CoreRootService, QS tile,
+  widget, shortcut activities and Tasker receiver no longer run in
+  the separate `:daemon` process; they run in the main process.
+  Reason: Android can mark the `:daemon` process record "bad" after
+  an update/crash and then refuse to launch it at all ("process is
+  bad"), leaving users unable to connect even after force-stop,
+  while the UI process launches fine. Main-process service bypasses
+  that record entirely. Tile/widget/shortcuts moved too because they
+  read `CoreServiceManager.isRunning()` static state, which must
+  share the service's process. MMKV already uses MULTI_PROCESS_MODE,
+  broadcasts are unchanged, and the foreground service keeps the
+  process importance high. Tradeoff: a native core crash now also
+  takes the UI process (START_STICKY restart still applies), and
+  aggressive OEM task-killers could drop the VPN when swiping the
+  app away. `:tasks` (test/subscription) and `:bg` (WorkManager)
+  processes are unchanged; they are not on the connect path.
