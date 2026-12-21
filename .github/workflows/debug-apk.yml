@@ -124,8 +124,8 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        APK=$(find ${{ github.workspace }}/V2rayNG/app/build/outputs/apk -name '*fdroid*arm64*.apk' | head -n 1)
-        if [ -z "$APK" ]; then echo "::error::fdroid arm64 APK not found"; find ${{ github.workspace }}/V2rayNG/app/build/outputs/apk -name '*.apk'; exit 1; fi
+        APK=$(find ${{ github.workspace }}/V2rayNG/app/build/outputs/apk -name 'NexVPN_*_arm64-v8a.apk' | head -n 1)
+        if [ -z "$APK" ]; then echo "::error::NexVPN arm64 APK not found"; find ${{ github.workspace }}/V2rayNG/app/build/outputs/apk -name '*.apk'; exit 1; fi
         echo "Publishing $APK"
         gh release create "debug-${{ github.run_number }}" "$APK" \
           --repo "${{ github.repository }}" \

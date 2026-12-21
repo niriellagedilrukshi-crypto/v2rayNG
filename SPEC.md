@@ -221,3 +221,20 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   re-opens it. Seen = dialog dismissed via popup, bell, drawer or
   notification tap (which also clears the notification); notified is
   tracked separately so each announcement notifies at most once.
+
+## Identity cleanup + own version (2026-12-21)
+- Localized strings no longer call the app v2rayNG in any language;
+  widget/QS-tile labels are "NexVPN"; log share file is
+  `nexvpn_logcat_…` and Logs UI relabels V2Ray lines; HTTP
+  User-Agent is `NexVPN/<version>`; `v2rayng://` deep link and the
+  QR long-press shortcut removed (`nexvpn://` kept); dead upstream
+  URLs repointed to this repo; stock subscription/core-test
+  notification channels deleted on startup. LICENSE/GPL attribution
+  kept. Internal `com.v2ray.ang` package intentionally unchanged.
+- Own version scheme: versionName 1.0.0, versionCode base
+  1000 + build number (fdroid output formula unchanged, still
+  monotonic over 2.4.6 builds). APK asset renamed to
+  `NexVPN_1.0.0_arm64-v8a.apk` (no `-fdroid`); Check Update prefers
+  the new name and still recognizes the old one, and older builds'
+  any-.apk fallback finds the new asset, so in-app update works
+  across the rename.

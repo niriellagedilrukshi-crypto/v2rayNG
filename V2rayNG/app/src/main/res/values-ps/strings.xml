@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_widget_name">بدلول</string>
-    <string name="app_tile_name">بدلول</string>
     <string name="app_tile_first_use">د دې ځانګړتیا تر کارولو مخکې په اپ کې یو پروفایل زیات کړئ.</string>
     <string name="navigation_drawer_open">د لارښود مینو پرانیستل</string>
     <string name="navigation_drawer_close">د لارښود مینو بندول</string>
@@ -11,7 +9,7 @@
     <string name="action_cancel">لغوه کول</string>
     <string name="migration_fail">د معلوماتو لېږد ناکام شو!</string>
     <string name="pull_down_to_refresh">مهرباني وکړئ د تازه کولو لپاره ښکته یې راکاږئ!</string>
-    <string name="notification_channel_service">د v2rayNG خدمت</string>
+    <string name="notification_channel_service">د NexVPN خدمت</string>
     <string name="notification_channel_subscription_updates">د ګډون تازه کېدل</string>
     <string name="notification_channel_connection_checks">د اتصال ازموینې</string>
     <string name="notification_action_stop_v2ray">درول</string>

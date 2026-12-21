@@ -44,7 +44,7 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
     fun loadLogcat() {
         runLogcat("-d", "-v", "time", "-s", "GoLog,${AppConfig.ANG_PACKAGE},AndroidRuntime,System.err") { lines ->
-            allLogs = lines.asReversed()
+            allLogs = lines.map { it.replace("v2rayNG", "NexVPN").replace("V2Ray", "NexVPN") }.asReversed()
             applyFilter()
         }
     }
@@ -97,7 +97,7 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
                 shareDir.listFiles()?.forEach { it.delete() }
 
                 val timestamp = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US).format(Date())
-                val logFile = File(shareDir, "v2rayNG_logcat_$timestamp.txt")
+                val logFile = File(shareDir, "nexvpn_logcat_$timestamp.txt")
                 logFile.writeText(logText, Charsets.UTF_8)
 
                 val uri = FileProvider.getUriForFile(

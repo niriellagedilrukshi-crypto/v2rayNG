@@ -23,8 +23,12 @@ android {
         applicationId = "com.nexvpn.app"
         minSdk = 24
         targetSdk = 37
-        versionCode = 766
-        versionName = "2.4.6"
+        // NexVPN's own version scheme (was upstream 2.4.6/766).
+        // versionCode stays monotonic: 1000 + CI build number, and the
+        // fdroid output formula below (5_000_000 + 100 * base + abi)
+        // keeps it above every previously published build.
+        versionCode = 1000 + (providers.gradleProperty("BUILD_NUMBER").orNull?.toIntOrNull() ?: 0)
+        versionName = "1.0.0"
 
         val abiFilterList = providers.gradleProperty("ABI_FILTERS").orNull?.split(';')
         splits {
@@ -180,7 +184,6 @@ androidComponents {
             "BUILD_NUMBER",
             BuildConfigField("int", buildNumber.toString(), null)
         )
-        val distributionSuffix = if (isFdroid) "-fdroid" else ""
         val abiVersionCodes = mapOf(
             "armeabi-v7a" to 2, "arm64-v8a" to 1, "x86" to 4, "x86_64" to 3, "universal" to 0
         )
@@ -189,7 +192,7 @@ androidComponents {
             val abi = output.filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }
                 ?.identifier ?: "universal"
             output.outputFileName.set(output.versionName.map { versionName ->
-                "NexVPN_${versionName}${distributionSuffix}_${abi}.apk"
+                "NexVPN_${versionName}_${abi}.apk"
             })
 
             val abiVersionCode = abiVersionCodes[abi] ?: return@forEach

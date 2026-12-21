@@ -1,7 +1,9 @@
 package com.v2ray.ang
 
 import android.app.Application
+import android.app.NotificationManager
 import android.content.Context
+import android.os.Build
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.v2ray.ang.AppConfig.ANG_PACKAGE
@@ -47,5 +49,14 @@ class AngApplication : Application() {
 
         // Initialize theme state from MMKV
         ThemeManager.refresh()
+
+        // NexVPN does not use the stock subscription/core-test
+        // notification channels; remove them if an older build
+        // created them so they do not linger in Android Settings.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val notificationManager = getSystemService(NotificationManager::class.java)
+            notificationManager?.deleteNotificationChannel("subscription_update_channel")
+            notificationManager?.deleteNotificationChannel("core_test_channel")
+        }
     }
 }

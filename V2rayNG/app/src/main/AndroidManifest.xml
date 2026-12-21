@@ -198,7 +198,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
 
                 <data android:scheme="nexvpn" />
-                <data android:scheme="v2rayng" />
                 <data android:host="install-config" />
                 <data android:host="install-sub" />
             </intent-filter>

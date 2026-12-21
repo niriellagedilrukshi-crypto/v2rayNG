@@ -12,8 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Checks OUR GitHub Releases (debug-N prereleases) instead of upstream
- * v2rayNG. The running build number is embedded at build time
+ * Checks OUR GitHub Releases (debug-N prereleases). The running
+ * build number is embedded at build time
  * (BuildConfig.BUILD_NUMBER, fed from the Actions run number; 0 locally).
  */
 object UpdateCheckerManager {
@@ -53,7 +53,12 @@ object UpdateCheckerManager {
         )
 
         if (latestBuild > BuildConfig.BUILD_NUMBER) {
+            // Prefer the current asset name (NexVPN_<version>_arm64-v8a.apk);
+            // still recognize the pre-1.0.0 name (…-fdroid_arm64-v8a.apk)
+            // so updates keep working across the rename.
             val asset = latestRelease.assets.firstOrNull {
+                it.name.startsWith("NexVPN_", true) && it.name.contains("arm64", true)
+            } ?: latestRelease.assets.firstOrNull {
                 it.name.contains("fdroid", true) && it.name.contains("arm64", true)
             } ?: latestRelease.assets.firstOrNull { it.name.endsWith(".apk", true) }
             CheckUpdateResult(
