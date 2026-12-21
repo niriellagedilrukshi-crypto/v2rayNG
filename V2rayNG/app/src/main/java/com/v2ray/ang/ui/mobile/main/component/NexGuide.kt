@@ -56,6 +56,10 @@ import androidx.compose.ui.unit.dp
 import com.v2ray.ang.ui.mobile.compose.nexTeal
 import kotlin.math.roundToInt
 
+/** Light text on the dark-teal cards (default content color is dark). */
+private val nexTextPrimary = Color(0xFFF2F7F6)
+private val nexTextSecondary = Color(0xFFC4D8D4)
+
 /** MMKV flag: first-open guide has been shown. */
 const val NEX_GUIDE_SHOWN_KEY = "nexvpn_guide_shown"
 
@@ -193,7 +197,7 @@ fun NexSpotlightTour(
             }
         }
         // Explanation card: below the target when there is room, else above.
-        val cardEstPx = with(density) { 230.dp.toPx() }
+        val cardEstPx = with(density) { 300.dp.toPx() }
         val gapPx = with(density) { 16.dp.toPx() }
         val cardY = when {
             hole == null -> (maxH - cardEstPx - gapPx).coerceAtLeast(gapPx)
@@ -218,7 +222,7 @@ fun NexSpotlightTour(
                             .clip(CircleShape)
                             .background(
                                 if (i == step) nexTeal
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                else nexTextSecondary.copy(alpha = 0.4f)
                             )
                     )
                     Spacer(Modifier.width(6.dp))
@@ -227,50 +231,58 @@ fun NexSpotlightTour(
                 Text(
                     "${step + 1} / ${tourSteps.size}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = nexTextSecondary
                 )
             }
             Spacer(Modifier.height(10.dp))
             Text(
                 "${current.titleSi} / ${current.titleEn}",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = nexTextPrimary
             )
             Spacer(Modifier.height(6.dp))
-            Text(current.bodySi, style = MaterialTheme.typography.bodyMedium)
+            Text(current.bodySi, style = MaterialTheme.typography.bodyMedium, color = nexTextPrimary)
             Text(
                 current.bodyEn,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = nexTextSecondary
             )
             Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Next/Done full-width on its own line so it never squeezes
+            // or wraps; Skip/Back share the row below.
+            Button(
+                onClick = {
+                    if (step >= tourSteps.lastIndex) onFinish()
+                    else onStepChange(step + 1)
+                },
+                shape = RoundedCornerShape(50),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = nexTeal,
+                    contentColor = Color(0xFF00332C)
+                ),
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) {
+                Text(
+                    if (step >= tourSteps.lastIndex) "Done / හරි"
+                    else "Next / ඊළඟ",
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 TextButton(onClick = onFinish) {
-                    Text("Skip / මඟ හරින්න")
+                    Text("Skip / මඟ හරින්න", maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.weight(1f))
                 if (step > 0) {
                     TextButton(onClick = { onStepChange(step - 1) }) {
-                        Text("Back / ආපසු")
+                        Text("Back / ආපසු", maxLines = 1, softWrap = false)
                     }
-                    Spacer(Modifier.width(6.dp))
-                }
-                Button(
-                    onClick = {
-                        if (step >= tourSteps.lastIndex) onFinish()
-                        else onStepChange(step + 1)
-                    },
-                    shape = RoundedCornerShape(50),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = nexTeal,
-                        contentColor = Color(0xFF00332C)
-                    )
-                ) {
-                    Text(
-                        if (step >= tourSteps.lastIndex) "Done / හරි"
-                        else "Next / ඊළඟ",
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
         }
@@ -293,12 +305,13 @@ fun NexGuideDialog(onDismiss: () -> Unit) {
                 Text(
                     "Welcome to NexVPN",
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = nexTextPrimary
                 )
                 Text(
                     "NexVPN වෙත සාදරයෙන් පිළිගන්නවා",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = nexTextSecondary
                 )
             }
         },
@@ -455,7 +468,8 @@ fun NexHelpDialog(
             Text(
                 "උපදෙස් / Help",
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = nexTextPrimary
             )
         },
         text = {
@@ -500,7 +514,8 @@ fun NexHelpDialog(
                 Text(
                     "ප්‍රශ්නයක් තියෙනවද? / Having a problem?",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = nexTextPrimary
                 )
                 Spacer(Modifier.height(8.dp))
                 helpProblems.forEachIndexed { index, problem ->
@@ -523,12 +538,13 @@ fun NexHelpDialog(
                                 Text(
                                     problem.titleSi,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = nexTextPrimary
                                 )
                                 Text(
                                     problem.titleEn,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = nexTextSecondary
                                 )
                             }
                             Text(
@@ -549,11 +565,11 @@ fun NexHelpDialog(
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text(si, style = MaterialTheme.typography.bodyMedium)
+                                        Text(si, style = MaterialTheme.typography.bodyMedium, color = nexTextPrimary)
                                         Text(
                                             en,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = nexTextSecondary
                                         )
                                     }
                                 }
@@ -608,7 +624,8 @@ private fun PlayProtectNote() {
             "Installing or updating? Disconnect the VPN first. If Google " +
                 "Play Protect says 'App scan recommended', that is normal " +
                 "for apps outside Play Store - tap 'Install without scanning'.",
-            style = MaterialTheme.typography.bodySmall
+            style = MaterialTheme.typography.bodySmall,
+            color = nexTextPrimary
         )
         Spacer(Modifier.height(4.dp))
         Text(
@@ -616,7 +633,7 @@ private fun PlayProtectNote() {
                 "'App scan recommended' කියලා ආවොත්, ඒක Play Store එකෙන් " +
                 "පිට app වලට සාමාන්‍ය දෙයක් — 'Install without scanning' ඔබන්න.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = nexTextSecondary
         )
     }
 }
@@ -633,11 +650,11 @@ private fun GuideStep(number: String, english: String, sinhala: String) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f).padding(end = 4.dp)) {
-            Text(english, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(english, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = nexTextPrimary)
             Text(
                 sinhala,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = nexTextSecondary
             )
         }
     }

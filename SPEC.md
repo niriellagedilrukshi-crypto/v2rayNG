@@ -294,3 +294,8 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   internet not working -> Config Update then reconnect; disconnect
   the VPN before installing an app update; Play Protect 'Install
   without scanning' note. Clear Data is not a wizard step.
+- Build 41 fix (on-phone screenshots): tour card title/Sinhala text
+  was dark-on-dark (default content color) - all guide/help text now
+  explicit light colors; Next/Done is a full-width pill on its own
+  line with Skip/Back below, so it never squeezes/wraps. Tour
+  shown-once flag unchanged.
