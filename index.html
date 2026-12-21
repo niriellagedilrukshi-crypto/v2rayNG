@@ -102,6 +102,23 @@
         <button id="addBtn">+ එකතු කරන්න · Add</button>
       </div>
     </div>
+
+    <div class="card">
+      <div style="font-weight:800;font-size:16px">නිවේදනය · Announcement</div>
+      <p style="color:var(--muted);font-size:13.5px;line-height:1.55;margin:8px 0 0">
+        මෙතනින් දාන නිවේදනය app එක open කරද්දි user ලට popup එකක් විදිහට පේනවා (එක පාරක් විතරයි).
+        Publish an announcement and app users see it once as a popup.
+      </p>
+      <div id="annCurrent" style="color:var(--muted);font-size:13px;margin-top:10px"></div>
+      <label for="annTitle">මාතෘකාව · Title</label>
+      <input id="annTitle" type="text" placeholder="අලුත් config එකක් දැම්මා!">
+      <label for="annMessage">නිවේදනය · Message</label>
+      <textarea id="annMessage" placeholder="Config Update ඔබලා අලුත් config එක ගන්න."></textarea>
+      <div class="row" style="margin-top:14px">
+        <button id="annPublishBtn">නිවේදනය Publish කරන්න · Publish announcement</button>
+        <button class="danger" id="annClearBtn">නිවේදනය අයින් කරන්න · Clear</button>
+      </div>
+    </div>
   </section>
 </div>
 
@@ -117,6 +134,9 @@
 const OWNER = "niriellagedilrukshi-crypto", REPO = "v2rayNG", BRANCH = "configs", PATH = "configs.txt";
 const API = "https://api.github.com/repos/" + OWNER + "/" + REPO + "/contents/" + PATH;
 const TOKEN_KEY = "nexvpn_dashboard_token";
+const ANN_PATH = "announcement.json";
+const ANN_API = "https://api.github.com/repos/" + OWNER + "/" + REPO + "/contents/" + ANN_PATH;
+let annId = 0, annSha = null;
 let token = localStorage.getItem(TOKEN_KEY) || "";
 let configs = [];        // array of raw link strings (local working copy)
 let version = 0;         // version currently on GitHub
@@ -201,6 +221,7 @@ async function load(){
   const parsed = parseFile(b64decodeUtf8(r.data.content));
   configs = parsed.links; version = parsed.version; fileSha = r.data.sha; dirty = false;
   render();
+  loadAnnouncement();
   return true;
 }
 
@@ -300,6 +321,72 @@ $("logoutBtn").onclick = () => {
   $("loginCard").classList.remove("hidden"); $("tokenInput").value = "";
   showMsg("Token එක මේ browser එකෙන් අයින් කළා. (Token removed from this browser.)", "ok");
 };
+async function loadAnnouncement(){
+  try {
+    const r = await api("GET", ANN_API + "?ref=" + BRANCH);
+    if (r.status === 200 && r.data && r.data.content) {
+      const data = JSON.parse(b64decodeUtf8(r.data.content));
+      annId = data.id || 0; annSha = r.data.sha;
+      if (annId > 0 && data.message) {
+        $("annTitle").value = data.title || "";
+        $("annMessage").value = data.message || "";
+        $("annCurrent").textContent = "දැනට තියෙන නිවේදනය · Current announcement #" + annId +
+          (data.updated_at ? " · " + data.updated_at : "");
+      } else {
+        $("annCurrent").textContent = "දැනට නිවේදනයක් නැහැ · No announcement right now.";
+      }
+    } else if (r.status === 404) {
+      annId = 0; annSha = null;
+      $("annCurrent").textContent = "දැනට නිවේදනයක් නැහැ · No announcement right now.";
+    }
+  } catch(e) { /* announcement load failure must not break config dashboard */ }
+}
+async function writeAnnouncement(data, commitMessage){
+  const body = {
+    message: commitMessage,
+    content: b64encodeUtf8(JSON.stringify(data, null, 2) + "\n"),
+    branch: BRANCH
+  };
+  if (annSha) body.sha = annSha;
+  const r = await api("PUT", ANN_API, body);
+  if (r.status === 200 || r.status === 201) {
+    if (r.data && r.data.content) annSha = r.data.content.sha;
+    return true;
+  }
+  if (r.status === 409 || r.status === 422) {
+    showMsg("නිවේදන file එක වෙන තැනකින් වෙනස් වෙලා. Reload කරලා ආපහු try කරන්න. (Announcement file changed elsewhere; reload and retry.)", "warn");
+    await loadAnnouncement();
+    return false;
+  }
+  showMsg("නිවේදනය publish වුණේ නැහැ (HTTP " + r.status + "). Token එකේ Contents: Read and write තියෙනවද බලන්න.", "err");
+  return false;
+}
+$("annPublishBtn").onclick = async () => {
+  const title = $("annTitle").value.trim();
+  const message = $("annMessage").value.trim();
+  if (!message) { showMsg("නිවේදනය ලියන්න. (Write the announcement message first.)", "err"); return; }
+  if (!confirm("මේ නිවේදනය user ලට යවන්නද?\nSend this announcement to app users?")) return;
+  $("annPublishBtn").disabled = true;
+  const data = {id: annId + 1, title: title, message: message, updated_at: new Date().toISOString()};
+  if (await writeAnnouncement(data, "Publish announcement #" + data.id + " via dashboard")) {
+    annId = data.id;
+    $("annCurrent").textContent = "දැනට තියෙන නිවේදනය · Current announcement #" + annId + " · " + data.updated_at;
+    showMsg("නිවේදනය publish වුණා! User ලා app එක open කරද්දි පේනවා. (Announcement published.)", "ok");
+  }
+  $("annPublishBtn").disabled = false;
+};
+$("annClearBtn").onclick = async () => {
+  if (!confirm("නිවේදනය අයින් කරන්නද?\nClear the announcement?")) return;
+  $("annClearBtn").disabled = true;
+  const data = {id: 0, title: "", message: "", updated_at: new Date().toISOString()};
+  if (await writeAnnouncement(data, "Clear announcement via dashboard")) {
+    annId = 0; $("annTitle").value = ""; $("annMessage").value = "";
+    $("annCurrent").textContent = "දැනට නිවේදනයක් නැහැ · No announcement right now.";
+    showMsg("නිවේදනය අයින් කළා. (Announcement cleared.)", "ok");
+  }
+  $("annClearBtn").disabled = false;
+};
+
 $("loginBtn").onclick = async () => {
   const t = $("tokenInput").value.trim();
   if (!t) { showMsg("Token එක paste කරන්න. (Paste your token first.)", "err"); return; }
