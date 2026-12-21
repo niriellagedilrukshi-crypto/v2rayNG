@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NexVPN Config Dashboard</title>
+<style>
+  :root{--bg:#04110e;--card:#0a1f1a;--line:rgba(0,224,189,.35);--teal:#00c2a8;--teal2:#00e0bd;--text:#eafffa;--muted:#8fb8b0;--red:#ff5a5a;--amber:#ffb300}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(180deg,#04110e,#000 60%,#02181a);color:var(--text);min-height:100vh}
+  .wrap{max-width:640px;margin:0 auto;padding:20px 16px 90px}
+  header{display:flex;align-items:center;gap:12px;margin:6px 0 18px}
+  .logo{width:46px;height:46px;border-radius:50%;border:2px solid var(--teal);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:24px;color:var(--teal2);box-shadow:0 0 22px rgba(0,224,189,.45)}
+  h1{font-size:21px;margin:0} .sub{color:var(--muted);font-size:13px;margin-top:2px}
+  .card{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+  label{display:block;font-size:13px;color:var(--muted);margin:10px 0 6px}
+  input,textarea{width:100%;background:#02120f;border:1px solid rgba(255,255,255,.18);border-radius:12px;color:var(--text);padding:12px;font-size:15px}
+  textarea{min-height:74px;word-break:break-all}
+  button{border:0;border-radius:99px;padding:11px 18px;font-size:15px;font-weight:700;cursor:pointer;background:var(--teal);color:#01251f}
+  button.ghost{background:transparent;color:var(--teal2);border:1px solid var(--line)}
+  button.danger{background:transparent;color:var(--red);border:1px solid rgba(255,90,90,.5)}
+  button.small{padding:7px 12px;font-size:13px}
+  button:disabled{opacity:.45;cursor:default}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .grow{flex:1}
+  .cfg{display:flex;gap:12px;align-items:flex-start;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:13px 14px;margin-bottom:10px}
+  .cfg .ic{width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:rgba(0,194,168,.15);display:flex;align-items:center;justify-content:center;font-size:19px}
+  .cfg .name{font-weight:800;word-break:break-word}
+  .cfg .meta{color:var(--muted);font-size:12.5px;margin-top:3px;word-break:break-all}
+  .cfg .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .badge{display:inline-block;background:rgba(0,194,168,.18);color:var(--teal2);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700}
+  .msg{border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:14px;display:none}
+  .msg.ok{display:block;background:rgba(0,194,168,.15);border:1px solid var(--line)}
+  .msg.err{display:block;background:rgba(255,90,90,.13);border:1px solid rgba(255,90,90,.55)}
+  .msg.warn{display:block;background:rgba(255,179,0,.13);border:1px solid rgba(255,179,0,.55)}
+  ol{margin:8px 0 4px;padding-left:20px;color:var(--muted);font-size:13.5px;line-height:1.55}
+  a{color:var(--teal2)}
+  .publishbar{position:fixed;left:0;right:0;bottom:0;background:rgba(2,18,15,.94);border-top:1px solid var(--line);padding:12px 16px}
+  .publishbar .inner{max-width:640px;margin:0 auto;display:flex;gap:12px;align-items:center}
+  .dirty{color:var(--amber);font-size:13px;font-weight:700}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">N</div>
+    <div>
+      <h1>NexVPN Config Dashboard</h1>
+      <div class="sub">Config කළමනාකරණය · Manage configs</div>
+    </div>
+  </header>
+
+  <div id="msg" class="msg"></div>
+
+  <!-- Login -->
+  <section id="loginCard" class="card">
+    <div style="font-weight:800;font-size:16px">ඇතුළු වන්න · Sign in</div>
+    <p style="color:var(--muted);font-size:13.5px;line-height:1.55;margin:8px 0 0">
+      GitHub token එක මෙතන paste කරන්න. Token එක මේ phone/browser එකේ විතරක් save වෙනවා,
+      යවන්නේ GitHub එකට විතරයි. Paste your GitHub token — it is stored only in this browser
+      and sent only to api.github.com.
+    </p>
+    <ol>
+      <li>GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token</li>
+      <li>Repository access: <b>Only select repositories</b> → <b>v2rayNG</b> විතරක් තෝරන්න</li>
+      <li>Permissions → Repository → <b>Contents: Read and write</b> දාලා token එක හදලා මෙතන paste කරන්න</li>
+    </ol>
+    <label for="tokenInput">GitHub token</label>
+    <input id="tokenInput" type="password" autocomplete="off" placeholder="github_pat_...">
+    <div class="row" style="margin-top:14px">
+      <button id="loginBtn">ඇතුළු වන්න · Sign in</button>
+    </div>
+  </section>
+
+  <!-- Dashboard -->
+  <section id="dash" class="hidden">
+    <div class="card">
+      <div class="row">
+        <div class="grow">
+          <span class="badge" id="versionBadge">Config v?</span>
+          <span style="color:var(--muted);font-size:13px;margin-left:8px" id="countLabel"></span>
+        </div>
+        <button class="ghost small" id="reloadBtn">↻ Reload</button>
+        <button class="danger small" id="logoutBtn">Token එක අයින් කරන්න · Logout</button>
+      </div>
+      <div id="lastResult" style="color:var(--muted);font-size:13px;margin-top:10px"></div>
+    </div>
+
+    <div id="list"></div>
+    <div id="empty" class="card hidden" style="text-align:center;color:var(--muted)">
+      Config එකක් නැහැ. යටින් අලුත් එකක් දාන්න.<br>No configs yet — add one below.
+    </div>
+
+    <div class="card">
+      <div style="font-weight:800;font-size:16px">අලුත් config එකක් දාන්න · Add config</div>
+      <label for="newLink">Config link එක (vless://, vmess://, trojan://, ss:// …)</label>
+      <textarea id="newLink" placeholder="vless://...#My-Config"></textarea>
+      <label for="newName">නම · Name (app එකේ පේන නම)</label>
+      <input id="newName" type="text" placeholder="Dialog - Zoom 724">
+      <div class="row" style="margin-top:14px">
+        <button id="addBtn">+ එකතු කරන්න · Add</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="publishBar" class="publishbar hidden">
+  <div class="inner">
+    <div class="grow"><span id="dirtyLabel" class="dirty"></span></div>
+    <button id="publishBtn">Publish කරන්න 🚀</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+const OWNER = "niriellagedilrukshi-crypto", REPO = "v2rayNG", BRANCH = "configs", PATH = "configs.txt";
+const API = "https://api.github.com/repos/" + OWNER + "/" + REPO + "/contents/" + PATH;
+const TOKEN_KEY = "nexvpn_dashboard_token";
+let token = localStorage.getItem(TOKEN_KEY) || "";
+let configs = [];        // array of raw link strings (local working copy)
+let version = 0;         // version currently on GitHub
+let fileSha = null;      // sha of configs.txt on GitHub
+let dirty = false;
+
+const $ = id => document.getElementById(id);
+function showMsg(text, kind) {
+  const m = $("msg"); m.textContent = text; m.className = "msg " + (kind || "ok");
+  m.scrollIntoView({behavior:"smooth", block:"nearest"});
+}
+function clearMsg(){ $("msg").className = "msg"; $("msg").textContent = ""; }
+
+function b64encodeUtf8(s){ return btoa(String.fromCharCode(...new TextEncoder().encode(s))); }
+function b64decodeUtf8(b){ const bin = atob(b.replace(/\s/g,"")); return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))); }
+
+function parseFile(text){
+  let v = 0; const links = [];
+  for (const line of text.split(/\r?\n/)) {
+    const t = line.trim(); if (!t) continue;
+    const m = t.match(/^#\s*NexVPN config version:\s*(\d+)/i);
+    if (m) { v = parseInt(m[1], 10); continue; }
+    if (t.startsWith("#")) continue;
+    links.push(t);
+  }
+  return {version: v, links};
+}
+function buildFile(v, links){
+  return "# NexVPN config version: " + v + "\n" + links.join("\n") + "\n";
+}
+function linkName(link){
+  const i = link.indexOf("#");
+  if (i < 0) return "(නමක් නැහැ · no name)";
+  try { return decodeURIComponent(link.slice(i + 1)) || "(නමක් නැහැ)"; }
+  catch(e){ return link.slice(i + 1); }
+}
+function linkMeta(link){
+  // protocol + host:port only — never show UUID/password
+  try {
+    const u = new URL(link);
+    return u.protocol.replace(":","").toUpperCase() + " · " + u.hostname + (u.port ? ":" + u.port : "");
+  } catch(e){
+    const m = link.match(/^([a-z0-9+.-]+):\/\//i);
+    return m ? m[1].toUpperCase() : "Config";
+  }
+}
+function setName(link, name){
+  const i = link.indexOf("#");
+  const base = i < 0 ? link : link.slice(0, i);
+  return base + "#" + encodeURIComponent(name.trim());
+}
+function looksLikeConfig(s){
+  return /^[a-z][a-z0-9+.-]*:\/\/.+/i.test(s) && s.length > 20 && !/\s/.test(s);
+}
+
+async function api(method, url, body){
+  const r = await fetch(url, {
+    method,
+    headers: {
+      "Accept": "application/vnd.github+json",
+      "Authorization": "Bearer " + token,
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(body ? {"Content-Type":"application/json"} : {})
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  let data = null; try { data = await r.json(); } catch(e){}
+  return {status: r.status, data};
+}
+
+async function load(){
+  clearMsg();
+  const r = await api("GET", API + "?ref=" + BRANCH);
+  if (r.status === 401 || r.status === 403) {
+    showMsg("Token එක හරි නැහැ, නැත්තන් permission මදි. Contents: Read and write තියෙනවද බලන්න. (Token invalid or missing Contents permission.)", "err");
+    return false;
+  }
+  if (r.status !== 200 || !r.data || !r.data.content) {
+    showMsg("Config file එක ගන්න බැරි වුණා (HTTP " + r.status + "). ආපහු try කරන්න.", "err");
+    return false;
+  }
+  const parsed = parseFile(b64decodeUtf8(r.data.content));
+  configs = parsed.links; version = parsed.version; fileSha = r.data.sha; dirty = false;
+  render();
+  return true;
+}
+
+function render(){
+  $("versionBadge").textContent = "Config v" + version;
+  $("countLabel").textContent = configs.length + " config(s)";
+  $("empty").classList.toggle("hidden", configs.length > 0);
+  $("dirtyLabel").textContent = dirty ? "Publish නොකරපු වෙනස්කම් තියෙනවා · Unpublished changes" : "වෙනස්කම් නැහැ · No changes";
+  $("publishBtn").disabled = !dirty;
+  const list = $("list"); list.innerHTML = "";
+  configs.forEach((link, idx) => {
+    const div = document.createElement("div"); div.className = "cfg";
+    const ic = document.createElement("div"); ic.className = "ic"; ic.textContent = "🌐";
+    const body = document.createElement("div"); body.className = "grow";
+    const nm = document.createElement("div"); nm.className = "name"; nm.textContent = linkName(link);
+    const meta = document.createElement("div"); meta.className = "meta"; meta.textContent = linkMeta(link);
+    const acts = document.createElement("div"); acts.className = "acts";
+    const mk = (label, cls, fn) => { const b = document.createElement("button"); b.className = cls + " small"; b.textContent = label; b.onclick = fn; return b; };
+    acts.append(
+      mk("↑", "ghost", () => move(idx, -1)),
+      mk("↓", "ghost", () => move(idx, 1)),
+      mk("නම මාරු කරන්න · Rename", "ghost", () => rename(idx)),
+      mk("අයින් කරන්න · Delete", "danger", () => del(idx))
+    );
+    body.append(nm, meta, acts);
+    div.append(ic, body);
+    list.append(div);
+  });
+}
+function move(idx, d){
+  const j = idx + d; if (j < 0 || j >= configs.length) return;
+  [configs[idx], configs[j]] = [configs[j], configs[idx]];
+  dirty = true; render();
+}
+function rename(idx){
+  const cur = linkName(configs[idx]);
+  const name = prompt("අලුත් නම · New name:", cur.startsWith("(") ? "" : cur);
+  if (name === null || !name.trim()) return;
+  configs[idx] = setName(configs[idx], name);
+  dirty = true; render();
+}
+function del(idx){
+  if (!confirm("“" + linkName(configs[idx]) + "” අයින් කරන්නද?\nDelete this config?")) return;
+  configs.splice(idx, 1);
+  dirty = true; render();
+}
+
+$("addBtn").onclick = () => {
+  let link = $("newLink").value.trim();
+  const name = $("newName").value.trim();
+  if (!looksLikeConfig(link)) {
+    showMsg("මේක config link එකක් වගේ පේන්නේ නැහැ. vless:// වගේ එකක් paste කරන්න. (That does not look like a config link.)", "err");
+    return;
+  }
+  if (name) link = setName(link, name);
+  if (configs.includes(link)) { showMsg("මේ config එක දැනටමත් තියෙනවා. (Already in the list.)", "warn"); return; }
+  configs.push(link);
+  $("newLink").value = ""; $("newName").value = "";
+  dirty = true; clearMsg(); render();
+  showMsg("එකතු කළා. Publish කළාම user ලට යනවා. (Added — tap Publish to send it to users.)", "ok");
+};
+
+$("publishBtn").onclick = async () => {
+  if (!dirty) return;
+  const newVersion = version + 1;
+  if (!confirm("Config v" + newVersion + " විදිහට publish කරන්නද? User ලා Config Update ඔබපු ගමන් මේ ටික එනවා.\nPublish as config v" + newVersion + "?")) return;
+  $("publishBtn").disabled = true;
+  const r = await api("PUT", API, {
+    message: "Update configs via dashboard (v" + newVersion + ")",
+    content: b64encodeUtf8(buildFile(newVersion, configs)),
+    sha: fileSha,
+    branch: BRANCH
+  });
+  if (r.status === 200 || r.status === 201) {
+    version = newVersion;
+    if (r.data && r.data.content) fileSha = r.data.content.sha;
+    dirty = false; render();
+    const when = new Date().toLocaleString();
+    $("lastResult").textContent = "අන්තිම publish එක: v" + version + " · " + when;
+    showMsg("Publish වුණා! Config v" + version + " දැන් live. (Published — config v" + version + " is live.)", "ok");
+  } else if (r.status === 409 || r.status === 422) {
+    showMsg("Config file එක වෙන තැනකින් වෙනස් වෙලා. අලුත්ම එක load කරනවා — වෙනස්කම් ආපහු කරන්න වෙයි. (File changed elsewhere; reloading latest.)", "warn");
+    await load();
+  } else {
+    $("publishBtn").disabled = false;
+    showMsg("Publish වුණේ නැහැ (HTTP " + r.status + "). Token එකේ Contents: Read and write තියෙනවද බලලා ආපහු try කරන්න.", "err");
+  }
+};
+
+$("reloadBtn").onclick = async () => {
+  if (dirty && !confirm("Publish නොකරපු වෙනස්කම් නැති වෙනවා. Reload කරන්නද?\nDiscard unpublished changes?")) return;
+  if (await load()) showMsg("අලුත්ම config ටික load කළා. (Reloaded.)", "ok");
+};
+$("logoutBtn").onclick = () => {
+  localStorage.removeItem(TOKEN_KEY); token = "";
+  $("dash").classList.add("hidden"); $("publishBar").classList.add("hidden");
+  $("loginCard").classList.remove("hidden"); $("tokenInput").value = "";
+  showMsg("Token එක මේ browser එකෙන් අයින් කළා. (Token removed from this browser.)", "ok");
+};
+$("loginBtn").onclick = async () => {
+  const t = $("tokenInput").value.trim();
+  if (!t) { showMsg("Token එක paste කරන්න. (Paste your token first.)", "err"); return; }
+  token = t;
+  if (await load()) {
+    localStorage.setItem(TOKEN_KEY, token);
+    $("loginCard").classList.add("hidden");
+    $("dash").classList.remove("hidden"); $("publishBar").classList.remove("hidden");
+    showMsg("ආයුබෝවන්! Config ටික load වුණා. (Signed in — configs loaded.)", "ok");
+  } else { token = ""; }
+};
+$("newLink").addEventListener("input", () => {
+  const link = $("newLink").value.trim();
+  if (link && !$("newName").value.trim()) {
+    const n = linkName(link);
+    if (!n.startsWith("(")) $("newName").value = n;
+  }
+});
+
+(async () => {
+  if (token && await load()) {
+    $("loginCard").classList.add("hidden");
+    $("dash").classList.remove("hidden"); $("publishBar").classList.remove("hidden");
+  }
+})();
+</script>
+</body>
+</html>
