@@ -238,3 +238,20 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   the new name and still recognizes the old one, and older builds'
   any-.apk fallback finds the new asset, so in-app update works
   across the rename.
+
+## Update popups + notifications (2026-12-21)
+- Config/app updates are offered, not silently applied: on launch
+  (after guide; announcement popup first, then app, then config, one
+  dialog at a time) a newer config version (network check at most
+  hourly) or app build (at most daily, cached known build in between)
+  shows a bilingual popup with Update now / Later. Later snoozes that
+  version/build for 1 day and it is not applied meanwhile. First
+  install / no configs still auto-fetches configs without a popup.
+  Manual Config Update and Check Update unchanged; app Update now
+  starts the existing in-app download. Failures are silent.
+- The ~3h background worker also checks both and posts one
+  notification per config version / app build on the separate
+  "Updates / යාවත්කාලීන" channel (periodic, not instant push).
+  Tap opens the matching popup; snooze prevents re-notify; showing
+  the popup or applying/updating cancels the notification.
+  POST_NOTIFICATIONS denial degrades to popup-only.

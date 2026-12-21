@@ -44,14 +44,23 @@ import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import androidx.core.content.FileProvider
 import com.v2ray.ang.util.Utils
 import java.io.File
+import com.v2ray.ang.handler.UpdateCheckerManager
+import com.v2ray.ang.handler.UpdateNotifier
 import com.v2ray.ang.vm.CheckUpdateViewModel
 
 class CheckUpdateActivity : BaseComponentActivity() {
 
     private val viewModel: CheckUpdateViewModel by viewModels()
 
+    private var autoDownload = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Arrived from the launch app-update popup's Update button:
+        // start the in-app download as soon as the update is confirmed.
+        autoDownload = UpdateCheckerManager.pendingAutoDownload
+        UpdateCheckerManager.pendingAutoDownload = false
+        if (autoDownload) UpdateNotifier.cancelApp(this)
         if (savedInstanceState == null) {
             viewModel.checkForUpdates()
         }
@@ -59,14 +68,19 @@ class CheckUpdateActivity : BaseComponentActivity() {
 
     @Composable
     override fun ScreenContent() {
-        CheckUpdateScreen(viewModel = viewModel, onBackClick = { finish() })
+        CheckUpdateScreen(
+            viewModel = viewModel,
+            onBackClick = { finish() },
+            autoDownload = autoDownload
+        )
     }
 }
 
 @Composable
 fun CheckUpdateScreen(
     viewModel: CheckUpdateViewModel,
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    autoDownload: Boolean = false
 ) {
     val context = LocalContext.current
 
@@ -75,6 +89,18 @@ fun CheckUpdateScreen(
     val updateResult by viewModel.updateResult.collectAsStateWithLifecycle()
     val downloadState by viewModel.downloadState.collectAsStateWithLifecycle()
     var showInstallPermissionDialog by remember { mutableStateOf(false) }
+
+    // From the launch popup: start downloading without another tap.
+    LaunchedEffect(showUpdateDialog, autoDownload) {
+        if (autoDownload && showUpdateDialog) {
+            if (canInstallPackages(context)) {
+                viewModel.startDownload()
+            } else {
+                viewModel.dismissUpdateDialog()
+                showInstallPermissionDialog = true
+            }
+        }
+    }
 
     // Download finished and verified: launch the system installer.
     LaunchedEffect(downloadState.status) {

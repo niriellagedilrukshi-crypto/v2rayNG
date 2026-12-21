@@ -13,7 +13,7 @@ import com.v2ray.ang.util.LogUtil
 import java.util.concurrent.TimeUnit
 
 /**
- * Periodic background announcement check.
+ * Periodic background check: announcements, config updates, app updates.
  *
  * There is no push server/FCM: WorkManager runs this about every
  * 3 hours (network required, system-scheduled, battery friendly), so
@@ -37,6 +37,34 @@ class AnnouncementCheckWorker(
             if (latest != null && AnnouncementManager.shouldNotify(latest)) {
                 if (AnnouncementNotifier.notify(applicationContext, latest)) {
                     AnnouncementManager.markNotified(latest)
+                }
+            }
+            // Config update: offer via notification once per version.
+            // checkOnLaunch respects the popup snooze, so "Later" does
+            // not immediately re-notify; first install auto-applies.
+            val configCheck = OnlineUpdateManager.checkOnLaunch()
+            val configVersion = configCheck.availableVersion
+            if (configVersion != null &&
+                OnlineUpdateManager.shouldNotify(configVersion)
+            ) {
+                if (UpdateNotifier.notifyConfigUpdate(
+                        applicationContext, configVersion
+                    )
+                ) {
+                    OnlineUpdateManager.markNotified(configVersion)
+                }
+            }
+            // App update: network check at most daily inside the
+            // manager; known newer build notifies once per build.
+            val appUpdate = UpdateCheckerManager.checkForLaunchPopup()
+            if (appUpdate != null &&
+                UpdateCheckerManager.shouldNotify(appUpdate.latestBuild)
+            ) {
+                if (UpdateNotifier.notifyAppUpdate(
+                        applicationContext, appUpdate.latestBuild
+                    )
+                ) {
+                    UpdateCheckerManager.markNotified(appUpdate.latestBuild)
                 }
             }
             Result.success()

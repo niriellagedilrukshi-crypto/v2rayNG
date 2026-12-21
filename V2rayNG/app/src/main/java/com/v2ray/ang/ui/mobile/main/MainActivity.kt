@@ -18,6 +18,8 @@ import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.AnnouncementCheckWorker
 import com.v2ray.ang.handler.AnnouncementManager
+import com.v2ray.ang.handler.OnlineUpdateManager
+import com.v2ray.ang.handler.UpdateCheckerManager
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.helper.QRCodeScanContract
@@ -102,6 +104,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         AnnouncementCheckWorker.enqueue(this)
         handleRefreshIntent(intent)
         handleAnnouncementIntent(intent)
+        handleUpdateIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -109,6 +112,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         setIntent(intent)
         handleRefreshIntent(intent)
         handleAnnouncementIntent(intent)
+        handleUpdateIntent(intent)
     }
 
     // Announcement notification tap: ask MainScreen to show the dialog.
@@ -119,6 +123,16 @@ open class MainActivity : HelperBaseComponentActivity() {
             intent.removeExtra(AppConfig.EXTRA_ANNOUNCEMENT_ID)
             AnnouncementManager.requestShowAnnouncement(id)
         }
+    }
+
+    // Update notification tap: ask MainScreen to show the popup.
+    private fun handleUpdateIntent(intent: Intent?) {
+        when (intent?.getStringExtra(AppConfig.EXTRA_SHOW_UPDATE)) {
+            "config" -> OnlineUpdateManager.requestShowConfigPopup()
+            "app" -> UpdateCheckerManager.requestShowAppPopup()
+            else -> return
+        }
+        intent.removeExtra(AppConfig.EXTRA_SHOW_UPDATE)
     }
 
     private fun handleRefreshIntent(intent: Intent?) {

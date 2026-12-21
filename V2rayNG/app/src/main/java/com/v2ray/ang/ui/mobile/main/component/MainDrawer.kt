@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.AnnouncementManager
 import com.v2ray.ang.handler.OnlineUpdateManager
+import com.v2ray.ang.handler.UpdateNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.v2ray.ang.ui.mobile.compose.AppDivider
@@ -244,7 +245,10 @@ internal fun OnlineUpdateDialog(
         val result = withContext(Dispatchers.IO) {
             OnlineUpdateManager.update(manual = true)
         }
-        if (result.success) onUpdated()
+        if (result.success) {
+            UpdateNotifier.cancelConfig(context)
+            onUpdated()
+        }
         resultMessage = result.message
         // Manual Config Update also checks for a new announcement.
         val latest = withContext(Dispatchers.IO) {

@@ -32,7 +32,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
@@ -76,7 +78,10 @@ import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.AnnouncementManager
+import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.handler.OnlineUpdateManager
+import com.v2ray.ang.handler.UpdateCheckerManager
+import com.v2ray.ang.handler.UpdateNotifier
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
 import com.v2ray.ang.ui.mobile.main.MainAction
@@ -164,18 +169,6 @@ fun MainScreen(
             showGuide = false
         })
     }
-    // Silent Online Update auto-check on app open (throttled inside
-    // OnlineUpdateManager; applies only if the config file changed).
-    LaunchedEffect(Unit) {
-        delay(2000)
-        val result = withContext(Dispatchers.IO) {
-            OnlineUpdateManager.update(manual = false)
-        }
-        if (result.success && result.changed) {
-            onAction(MainAction.RefreshGroups)
-            mainViewModel.refreshSelectedGuid()
-        }
-    }
     // Announcements: check on app open (throttled inside
     // AnnouncementManager); a new announcement pops up once and
     // dismissing marks it seen. An unseen announcement found in the
@@ -190,6 +183,10 @@ fun MainScreen(
         mutableStateOf(AnnouncementManager.hasUnseenCached())
     }
     var showAnnouncements by remember { mutableStateOf(false) }
+    // Update popups, queued behind the announcement popup:
+    // announcement first, then app update, then config update.
+    var appUpdate by remember { mutableStateOf<CheckUpdateResult?>(null) }
+    var configUpdateVersion by remember { mutableStateOf<Int?>(null) }
     val refreshAnnouncementBadge = {
         hasUnseenAnnouncement = AnnouncementManager.hasUnseenCached()
     }
@@ -213,6 +210,9 @@ fun MainScreen(
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
+    // Launch checks, in popup priority order: announcement, then app
+    // update, then config update. Each is throttled inside its manager
+    // and failures are silent. Dialogs render one at a time below.
     LaunchedEffect(showGuide) {
         if (showGuide) return@LaunchedEffect
         delay(2500)
@@ -223,6 +223,46 @@ fun MainScreen(
         if (latest != null && AnnouncementManager.isUnseen(latest)) {
             announcement = latest
         }
+        appUpdate = UpdateCheckerManager.checkForLaunchPopup()
+        val configCheck = withContext(Dispatchers.IO) {
+            OnlineUpdateManager.checkOnLaunch()
+        }
+        if (configCheck.appliedChanged) {
+            onAction(MainAction.RefreshGroups)
+            mainViewModel.refreshSelectedGuid()
+        }
+        configUpdateVersion = configCheck.availableVersion
+    }
+    // Update notification taps: show the matching popup (queued
+    // behind any announcement by the render conditions below).
+    val pendingConfigPopup by OnlineUpdateManager.pendingShowConfigPopup
+        .collectAsStateWithLifecycle()
+    LaunchedEffect(pendingConfigPopup, showGuide) {
+        if (!pendingConfigPopup || showGuide) return@LaunchedEffect
+        OnlineUpdateManager.consumeShowConfigPopupRequest()
+        val check = withContext(Dispatchers.IO) {
+            OnlineUpdateManager.checkOnLaunch(fromNotification = true)
+        }
+        if (check.appliedChanged) {
+            onAction(MainAction.RefreshGroups)
+            mainViewModel.refreshSelectedGuid()
+        }
+        configUpdateVersion = check.availableVersion
+    }
+    val pendingAppPopup by UpdateCheckerManager.pendingShowAppPopup
+        .collectAsStateWithLifecycle()
+    LaunchedEffect(pendingAppPopup, showGuide) {
+        if (!pendingAppPopup || showGuide) return@LaunchedEffect
+        UpdateCheckerManager.consumeShowAppPopupRequest()
+        appUpdate = UpdateCheckerManager.knownUpdateResult()
+            ?: UpdateCheckerManager.checkForLaunchPopup()
+    }
+    // Popup shown = seen: clear its system notification.
+    LaunchedEffect(appUpdate) {
+        if (appUpdate != null) UpdateNotifier.cancelApp(context)
+    }
+    LaunchedEffect(configUpdateVersion) {
+        if (configUpdateVersion != null) UpdateNotifier.cancelConfig(context)
     }
     // Announcement notification tap: MainActivity parks the request in
     // AnnouncementManager; show the dialog (cached copy first, fresh
@@ -262,8 +302,77 @@ fun MainScreen(
             onAnnouncementSeen = refreshAnnouncementBadge
         )
     }
-    val searchQuery = uiState.searchQuery
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }
+    // App update popup (queued behind any announcement).
+    if (announcement == null) {
+        appUpdate?.let { update ->
+            AlertDialog(
+                onDismissRequest = {
+                    UpdateCheckerManager.snoozeAppUpdate(update.latestBuild)
+                    appUpdate = null
+                },
+                shape = RoundedCornerShape(24.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                title = {
+                    Text("\u0d85\u0dbd\u0dd4\u0dad\u0dca app update \u0d91\u0d9a\u0d9a\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dc0\u0dcf\nNew app update available")
+                },
+                text = {
+                    Text(
+                        "NexVPN Build ${update.latestBuild} \u0d91\u0d9a \u0daf\u0dd0\u0db1\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dc0\u0dcf. Update \u0d9a\u0dbb\u0db1\u0dca\u0db1 \u0d9a\u0dd0\u0db8\u0dad\u0dd2\u0daf?\n" +
+                            "NexVPN Build ${update.latestBuild} is available. Update now?"
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        appUpdate = null
+                        UpdateCheckerManager.pendingAutoDownload = true
+                        onNavigate(MainDestination.CheckUpdate)
+                    }) { Text("Update \u0d9a\u0dbb\u0db1\u0dca\u0db1 / Update now") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        UpdateCheckerManager.snoozeAppUpdate(update.latestBuild)
+                        appUpdate = null
+                    }) { Text("\u0db4\u0dc3\u0dca\u0dc3\u0dda / Later") }
+                }
+            )
+        }
+    }
+    // Config update popup (queued behind announcement + app update).
+    if (announcement == null && appUpdate == null) {
+        configUpdateVersion?.let { version ->
+            AlertDialog(
+                onDismissRequest = {
+                    OnlineUpdateManager.snoozeConfigUpdate(version)
+                    configUpdateVersion = null
+                },
+                shape = RoundedCornerShape(24.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                title = {
+                    Text("\u0d85\u0dbd\u0dd4\u0dad\u0dca config update \u0d91\u0d9a\u0d9a\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dc0\u0dcf\nNew config update available")
+                },
+                text = {
+                    Text(
+                        "Config v$version \u0d91\u0d9a \u0daf\u0dd0\u0db1\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dc0\u0dcf. Update \u0d9a\u0dbb\u0dcf\u0dbd \u0d85\u0dbd\u0dd4\u0dad\u0dca config \u0da7\u0dd2\u0d9a \u0d91\u0db1\u0dc0\u0dcf.\n" +
+                            "Config v$version is available. Update to get the latest configs."
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        configUpdateVersion = null
+                        showOnlineUpdateInfo = true
+                    }) { Text("Update \u0d9a\u0dbb\u0db1\u0dca\u0db1 / Update now") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        OnlineUpdateManager.snoozeConfigUpdate(version)
+                        configUpdateVersion = null
+                    }) { Text("\u0db4\u0dc3\u0dca\u0dc3\u0dda / Later") }
+                }
+            )
+        }
+    }
+    val searchQuery = uiState.searchQuery
     var showDelAllConfirm by remember { mutableStateOf(false) }
     var showDelDuplicateConfirm by remember { mutableStateOf(false) }
     var showDelInvalidConfirm by remember { mutableStateOf(false) }
