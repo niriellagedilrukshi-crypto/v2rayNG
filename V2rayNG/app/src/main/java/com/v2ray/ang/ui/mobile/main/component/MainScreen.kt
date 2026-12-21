@@ -67,6 +67,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.AnnouncementManager
 import com.v2ray.ang.handler.OnlineUpdateManager
 import com.v2ray.ang.ui.mobile.compose.LocalDarkTheme
 import com.v2ray.ang.ui.mobile.compose.SubscriptionUpdateDialog
@@ -172,6 +173,31 @@ fun MainScreen(
             onAction(MainAction.RefreshGroups)
             mainViewModel.refreshSelectedGuid()
         }
+    }
+    // Announcement check on app open (throttled inside
+    // AnnouncementManager). A new announcement pops up once; dismissing
+    // marks it seen. Waits until the first-open guide is dismissed.
+    var announcement by remember {
+        mutableStateOf<AnnouncementManager.Announcement?>(null)
+    }
+    LaunchedEffect(showGuide) {
+        if (showGuide) return@LaunchedEffect
+        delay(2500)
+        val latest = withContext(Dispatchers.IO) {
+            AnnouncementManager.fetchLatest(force = false)
+        }
+        if (latest != null && AnnouncementManager.isUnseen(latest)) {
+            announcement = latest
+        }
+    }
+    announcement?.let { item ->
+        AnnouncementDialog(
+            announcement = item,
+            onDismiss = {
+                AnnouncementManager.markSeen(item)
+                announcement = null
+            }
+        )
     }
     val searchQuery = uiState.searchQuery
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }

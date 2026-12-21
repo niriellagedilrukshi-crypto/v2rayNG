@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.AnnouncementManager
 import com.v2ray.ang.handler.OnlineUpdateManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,6 +95,11 @@ fun MainDrawerContent(
     val drawerScrollState = rememberScrollState()
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
+    var showAnnouncements by remember { mutableStateOf(false) }
+
+    if (showAnnouncements) {
+        AnnouncementsDialog(onDismiss = { showAnnouncements = false })
+    }
 
     if (showGuide) {
         NexGuideDialog(onDismiss = { showGuide = false })
@@ -177,6 +183,10 @@ fun MainDrawerContent(
                 DashboardItem(item.iconRes, stringResource(item.labelRes)) { onNavigate(item) }
             }
             DashboardItem(
+                R.drawable.ic_promotion_24dp,
+                "\u0db1\u0dd2\u0dc0ේ\u0daf\u0db1 / Announcements"
+            ) { showAnnouncements = true }
+            DashboardItem(
                 R.drawable.ic_about_24dp,
                 "\u0d8b\u0db4\u0dafේ\u0dc3් / Help"
             ) { showGuide = true }
@@ -234,6 +244,9 @@ private fun DashboardItem(
 @Composable
 internal fun OnlineUpdateDialog(onDismiss: () -> Unit, onUpdated: () -> Unit = {}) {
     var resultMessage by remember { mutableStateOf<String?>(null) }
+    var announcement by remember {
+        mutableStateOf<AnnouncementManager.Announcement?>(null)
+    }
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) {
@@ -241,6 +254,23 @@ internal fun OnlineUpdateDialog(onDismiss: () -> Unit, onUpdated: () -> Unit = {
         }
         if (result.success) onUpdated()
         resultMessage = result.message
+        // Manual Config Update also checks for a new announcement.
+        val latest = withContext(Dispatchers.IO) {
+            AnnouncementManager.fetchLatest(force = true)
+        }
+        if (latest != null && AnnouncementManager.isUnseen(latest)) {
+            announcement = latest
+        }
+    }
+
+    announcement?.let { item ->
+        AnnouncementDialog(
+            announcement = item,
+            onDismiss = {
+                AnnouncementManager.markSeen(item)
+                announcement = null
+            }
+        )
     }
 
     AlertDialog(
@@ -262,6 +292,83 @@ internal fun OnlineUpdateDialog(onDismiss: () -> Unit, onUpdated: () -> Unit = {
         },
         confirmButton = {
             TextButton(onClick = onDismiss, enabled = resultMessage != null) { Text("OK") }
+        }
+    )
+}
+
+// Announcement popup: title + message exactly as Tharuka authored them in
+// the web dashboard (Sinhala/English as written).
+@Composable
+internal fun AnnouncementDialog(
+    announcement: AnnouncementManager.Announcement,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                announcement.title.ifBlank {
+                    "\u0db1\u0dd2\u0dc0ේ\u0daf\u0db1\u0dba / Announcement"
+                }
+            )
+        },
+        text = { Text(announcement.message) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("OK") }
+        }
+    )
+}
+
+// Drawer "Announcements" item: fetch fresh and show the latest announcement
+// again, or a plain message when there is none.
+@Composable
+internal fun AnnouncementsDialog(onDismiss: () -> Unit) {
+    var loaded by remember { mutableStateOf(false) }
+    var announcement by remember {
+        mutableStateOf<AnnouncementManager.Announcement?>(null)
+    }
+
+    LaunchedEffect(Unit) {
+        announcement = withContext(Dispatchers.IO) {
+            AnnouncementManager.fetchLatest(force = true)
+        }
+        loaded = true
+    }
+
+    val item = announcement
+    if (loaded && item != null) {
+        AnnouncementDialog(
+            announcement = item,
+            onDismiss = {
+                AnnouncementManager.markSeen(item)
+                onDismiss()
+            }
+        )
+        return
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (loaded) onDismiss() },
+        shape = RoundedCornerShape(24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("\u0db1\u0dd2\u0dc0ේ\u0daf\u0db1 / Announcements") },
+        text = {
+            if (!loaded) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("Loading\u2026")
+                }
+            } else {
+                Text(
+                    "දැනට නිවේදනයක් නැහැ.\nNo announcement right now."
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, enabled = loaded) { Text("OK") }
         }
     )
 }

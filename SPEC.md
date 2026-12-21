@@ -189,3 +189,17 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 
 ## Android TV removed (2026-12-20)
 - All `ui/tv` screens, leanback launcher/feature, TV banner and TV tests removed. Phone-only app.
+
+## Announcements (2026-12-21)
+- `announcement.json` on the `configs` branch:
+  `{"id": N, "title": "...", "message": "...", "updated_at": "..."}`;
+  inactive state is `{"id": 0, "title": "", "message": ""}`. Raw URL:
+  https://raw.githubusercontent.com/niriellagedilrukshi-crypto/v2rayNG/configs/announcement.json
+- Managed from the web dashboard (Announcement section: publish bumps
+  `id` by 1, clear writes the inactive state). No app build needed to
+  send an announcement.
+- App checks on launch (throttled to once per 3 hours), on manual
+  Config Update, and via Dashboard → නිවේදන / Announcements (fresh
+  fetch, re-read anytime). An announcement with `id` newer than the
+  last-seen id in MMKV pops up once; dismissing marks it seen. Fetch
+  failures are silent and never block connecting.
