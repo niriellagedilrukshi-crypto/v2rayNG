@@ -2,7 +2,6 @@ package com.v2ray.ang.core
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
@@ -23,6 +22,7 @@ import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -32,6 +32,8 @@ object LauncherManager {
 
     private val autoPinScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val autoPinInProgress = AtomicBoolean(false)
+    private val recoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val startRecoveryInProgress = AtomicBoolean(false)
 
     /** Upper bound on how long connecting waits for the auto-pin fetch. */
     private const val AUTO_PIN_WAIT_MS = 10_000L
@@ -211,19 +213,54 @@ object LauncherManager {
             Intent(context.applicationContext, CoreProxyOnlyService::class.java)
         }
 
+        startForegroundServiceWithRecovery(context, intent)
+    }
+
+    /**
+     * Starts the daemon foreground service, recovering once from a failed
+     * start (e.g. Android reporting the :daemon process as "bad" after an
+     * update or crash, which force-stop used to be needed to clear).
+     * The first failure stops any half-started service, waits briefly and
+     * retries once automatically. Raw Android error text is logged only;
+     * users get a plain Sinhala+English message with a Retry action, and
+     * the UI is told the service is not running so it never stays stuck.
+     */
+    private fun startForegroundServiceWithRecovery(context: Context, intent: Intent) {
         try {
             ContextCompat.startForegroundService(context, intent)
-        } catch (e: SecurityException) {
-            LogUtil.e(AppConfig.TAG, "LauncherManager: Missing permission to start foreground service", e)
-            throw IllegalStateException(e.message ?: e.javaClass.simpleName, e)
-        } catch (e: RuntimeException) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                e.javaClass.name == "android.app.ForegroundServiceStartNotAllowedException"
-            ) {
-                LogUtil.e(AppConfig.TAG, "LauncherManager: Foreground service start not allowed", e)
-                throw IllegalStateException(e.message ?: e.javaClass.simpleName, e)
+            return
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "LauncherManager: service start failed, attempting recovery", e)
+        }
+
+        if (!startRecoveryInProgress.compareAndSet(false, true)) {
+            LogUtil.w(AppConfig.TAG, "LauncherManager: start recovery already in progress")
+            return
+        }
+        val appContext = context.applicationContext
+        recoveryScope.launch {
+            try {
+                // Clear any half-started/bad daemon process record, then retry.
+                runCatching { MessageHelper.sendMsg2Service(appContext, AppConfig.MSG_STATE_STOP, "") }
+                runCatching { appContext.stopService(intent) }
+                delay(800)
+                ContextCompat.startForegroundService(appContext, intent)
+                LogUtil.i(AppConfig.TAG, "LauncherManager: service start recovered on retry")
+            } catch (e: Exception) {
+                LogUtil.e(AppConfig.TAG, "LauncherManager: service start failed after recovery retry", e)
+                // Return UI to Disconnected; power button stays usable.
+                MessageHelper.sendMsg2UI(appContext, AppConfig.MSG_STATE_NOT_RUNNING, "")
+                appContext.toastError(
+                    "Connect \u0dc0\u0dd9\u0db1\u0dca\u0db1 \u0db6\u0dd0\u0dbb\u0dd2 \u0dc0\u0dd4\u0dab\u0dcf. " +
+                        "\u0d86\u0db4\u0dc4\u0dd4 try \u0d9a\u0dbb\u0db1\u0dca\u0db1.\n" +
+                        "Couldn't connect. Please try again.",
+                    "\u0d86\u0db4\u0dc4\u0dd4 try \u0d9a\u0dbb\u0db1\u0dca\u0db1 / Retry"
+                ) {
+                    startService(appContext)
+                }
+            } finally {
+                startRecoveryInProgress.set(false)
             }
-            throw e
         }
     }
 }

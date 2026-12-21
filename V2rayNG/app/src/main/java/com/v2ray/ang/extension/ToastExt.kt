@@ -6,9 +6,18 @@ import com.v2ray.ang.handler.AppNotificationType
 
 private fun dispatchMessage(
     message: CharSequence,
-    type: AppNotificationType
+    type: AppNotificationType,
+    actionLabel: String? = null,
+    action: (() -> Unit)? = null
 ) {
-    AppNotificationManager.show(message = message, type = type)
+    AppNotificationManager.show(
+        message = message,
+        type = type,
+        // Give users time to read and tap an action such as Retry.
+        durationMs = if (action != null) 10_000L else com.v2ray.ang.handler.calculateNotificationDuration(message),
+        actionLabel = actionLabel,
+        action = action
+    )
 }
 
 /**
@@ -75,4 +84,11 @@ fun Context.showNotification(
     type: AppNotificationType = AppNotificationType.NORMAL
 ) {
     dispatchMessage(message, type)
+}
+
+/**
+ * Shows an error toast with an action button (e.g. Retry).
+ */
+fun Context.toastError(message: CharSequence, actionLabel: String, action: () -> Unit) {
+    dispatchMessage(message, AppNotificationType.ERROR, actionLabel, action)
 }

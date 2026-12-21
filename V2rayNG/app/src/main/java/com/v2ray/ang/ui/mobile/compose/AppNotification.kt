@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -212,6 +213,21 @@ fun AppNotificationHost(
                                     color = Color.White,
                                     maxLines = 50,
                                     overflow = TextOverflow.Clip
+                                )
+                            }
+                            if (data.actionLabel != null && data.action != null) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = data.actionLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onDismiss()
+                                            data.action.invoke()
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))

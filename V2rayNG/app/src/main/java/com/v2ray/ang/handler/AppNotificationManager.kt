@@ -21,7 +21,9 @@ fun calculateNotificationDuration(message: CharSequence): Long {
 data class AppNotificationData(
     val message: CharSequence,
     val type: AppNotificationType = AppNotificationType.NORMAL,
-    val durationMs: Long = calculateNotificationDuration(message)
+    val durationMs: Long = calculateNotificationDuration(message),
+    val actionLabel: String? = null,
+    val action: (() -> Unit)? = null
 )
 
 object AppNotificationManager {
@@ -35,13 +37,17 @@ object AppNotificationManager {
     fun show(
         message: CharSequence,
         type: AppNotificationType = AppNotificationType.NORMAL,
-        durationMs: Long = calculateNotificationDuration(message)
+        durationMs: Long = calculateNotificationDuration(message),
+        actionLabel: String? = null,
+        action: (() -> Unit)? = null
     ) {
         _notifications.tryEmit(
             AppNotificationData(
                 message = message,
                 type = type,
-                durationMs = durationMs
+                durationMs = durationMs,
+                actionLabel = actionLabel,
+                action = action
             )
         )
     }
