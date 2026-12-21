@@ -108,6 +108,8 @@ object AppConfig {
 
     /** Intent extras. */
     const val EXTRA_REFRESH_AFTER_IMPORT = "$ANG_PACKAGE.extra.REFRESH_AFTER_IMPORT"
+    const val EXTRA_SHOW_ANNOUNCEMENT = "$ANG_PACKAGE.extra.SHOW_ANNOUNCEMENT"
+    const val EXTRA_ANNOUNCEMENT_ID = "$ANG_PACKAGE.extra.ANNOUNCEMENT_ID"
 
     /** Tasker extras. */
     const val TASKER_EXTRA_BUNDLE = "com.twofortyfouram.locale.intent.extra.BUNDLE"
