@@ -60,19 +60,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
-import com.v2ray.ang.handler.SpeedtestManager
 import com.v2ray.ang.ui.mobile.compose.nexBackgroundBrush
 import com.v2ray.ang.ui.mobile.compose.nexBlue
 import com.v2ray.ang.ui.mobile.compose.nexGlass
 import com.v2ray.ang.ui.mobile.compose.nexGlassBorder
 import com.v2ray.ang.ui.mobile.compose.nexTeal
 import com.v2ray.ang.ui.mobile.main.MainAction
-import com.v2ray.ang.util.LogUtil
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
@@ -82,9 +77,10 @@ private val nexAmber = Color(0xFFFFB300)
 
 /**
  * NexVPN home (reference-layout redesign, own dark+teal brand): DURATION
- * timer, circular logo emblem over a faint dotted globe, Config/Status/IP
- * row, pill Network row, download/upload pill with live speed + session
- * total, and a large circular power button near the bottom.
+ * timer, circular logo emblem over a faint dotted globe, compact status
+ * pill, pill Network row, download/upload pill with live speed + session
+ * total, and a large circular power button near the bottom. Config
+ * version lives in the Network sheet, not on Home.
  */
 @Composable
 fun MainHome(
@@ -94,9 +90,6 @@ fun MainHome(
     selectedName: String?,
     selectedProtocol: String?,
     selectedPingMillis: Long = 0L,
-    configInfoText: String = "Config: \u2014",
-    configVersionText: String = "\u2014",
-    externalIpInfoText: String? = null,
     hasConfigs: Boolean = true,
     hasSelectedConfig: Boolean = true,
     onAction: (MainAction) -> Unit,
@@ -144,37 +137,6 @@ fun MainHome(
         }
     }
 
-    // Public IP/country through the tunnel (via the local proxy), with
-    // retries + backoff (see debug-12 fix).
-    var ipInfoText by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(isRunning) {
-        if (!isRunning) {
-            ipInfoText = null
-            return@LaunchedEffect
-        }
-        for (waitMs in listOf(1500L, 3000L, 6000L, 10000L, 15000L)) {
-            delay(waitMs)
-            val fetched = withContext(Dispatchers.IO) {
-                try {
-                    val info = SpeedtestManager.getRemoteIPInfo()
-                    val ip = info?.ipAddress
-                    when {
-                        ip.isNullOrBlank() -> null
-                        info.country.isNullOrBlank() -> "IP: $ip"
-                        else -> "IP: $ip \u00b7 ${info.country}"
-                    }
-                } catch (e: Exception) {
-                    LogUtil.w(AppConfig.TAG, "Home IP fetch failed: ${e.message}")
-                    null
-                }
-            }
-            if (fetched != null) {
-                ipInfoText = fetched
-                break
-            }
-        }
-    }
-
     val powerEnabled = isRunning || hasSelectedConfig
     val accent by animateColorAsState(
         targetValue = when {
@@ -198,10 +160,6 @@ fun MainHome(
         animationSpec = infiniteRepeatable(tween(1600), RepeatMode.Restart),
         label = "pulseAlpha"
     )
-
-    val rawIp = (ipInfoText ?: externalIpInfoText)?.removePrefix("IP:")?.trim()
-    val ipValue = rawIp?.substringBefore("\u00b7")?.trim()?.takeIf { it.isNotBlank() } ?: "\u2014"
-    val ipCountry = rawIp?.substringAfter("\u00b7", "")?.trim()?.takeIf { it.isNotBlank() }
 
     if (showNoConfigDialog) {
         AlertDialog(
@@ -238,14 +196,16 @@ fun MainHome(
         // available height so a normal portrait phone shows everything with
         // no scrolling. Scrolling is only a fallback on very short screens.
         val availH = maxHeight
-        val scrollable = availH < 680.dp
+        val scrollable = availH < 640.dp
         // Reference proportions: emblem ~38% of screen width, power button
         // ~42%, tall pill rows. Height-relative with clamps so one screen
         // still fits without scrolling on a normal portrait phone.
-        val emblemBoxH = (availH * 0.26f).coerceIn(145.dp, 200.dp) *
+        // The old Config|Status|IP card is gone; its space goes to a
+        // bigger emblem and power button, closer to the reference.
+        val emblemBoxH = (availH * 0.30f).coerceIn(160.dp, 220.dp) *
             if (hasConfigs) 1f else 0.60f
         val emblemSize = emblemBoxH * 0.80f
-        val powerOuter = (availH * 0.20f).coerceIn(134.dp, 164.dp)
+        val powerOuter = (availH * 0.22f).coerceIn(144.dp, 176.dp)
         val powerInner = powerOuter * 0.86f
         Column(
             modifier = Modifier
@@ -329,41 +289,33 @@ fun MainHome(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
 
-            // Three-column row: Config Version | Status | IP
+            // Compact status pill: dot + Connected/Disconnected. The
+            // power button colour says the same thing at a glance.
             Surface(
-                modifier = Modifier.fillMaxWidth()
-                    .border(1.dp, nexGlassBorder, RoundedCornerShape(22.dp)),
-                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier.border(
+                    1.dp,
+                    (if (isRunning) nexTeal else nexRed).copy(alpha = 0.45f),
+                    RoundedCornerShape(50)
+                ),
+                shape = RoundedCornerShape(50),
                 color = nexGlass
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    InfoColumn(
-                        label = "CONFIG",
-                        value = configVersionText,
-                        valueColor = MaterialTheme.colorScheme.onSurface,
-                        subValue = configInfoText.substringAfter("\u00b7", "")
-                            .trim().takeIf { it.isNotBlank() },
-                        modifier = Modifier.weight(1f)
+                    Box(
+                        Modifier.size(9.dp).clip(CircleShape)
+                            .background(if (isRunning) nexTeal else nexRed)
                     )
-                    InfoDivider()
-                    InfoColumn(
-                        label = "STATUS",
-                        value = if (isRunning) "Connected" else "Disconnected",
-                        valueColor = if (isRunning) nexTeal else nexRed,
-                        modifier = Modifier.weight(1.2f)
-                    )
-                    InfoDivider()
-                    InfoColumn(
-                        label = "IP",
-                        value = if (isRunning) ipValue else "\u2014",
-                        valueColor = nexBlue,
-                        subValue = if (isRunning) ipCountry else null,
-                        modifier = Modifier.weight(1.2f)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (isRunning) "Connected" else "Disconnected",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isRunning) nexTeal else nexRed
                     )
                 }
             }
@@ -591,51 +543,6 @@ fun MainHome(
             Spacer(Modifier.height(2.dp))
         }
     }
-}
-
-@Composable
-private fun InfoColumn(
-    label: String,
-    value: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier,
-    subValue: String? = null
-) {
-    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.5.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = valueColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
-        )
-        if (!subValue.isNullOrBlank()) {
-            Text(
-                text = subValue,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun InfoDivider() {
-    Box(Modifier.width(1.dp).height(40.dp).background(nexGlassBorder))
 }
 
 @Composable

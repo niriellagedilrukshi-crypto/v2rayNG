@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -122,14 +123,11 @@ fun MainScreen(
     val storedPingMillis = remember(selectedGuid, groups) {
         selectedGuid?.let { MmkvManager.decodeServerAffiliationInfo(it)?.testDelayMillis } ?: 0L
     }
-    // Live result of the automatic connection test below (ping + exit IP).
+    // Live result of the automatic connection test below (ping).
     val liveTest = (uiState.status as? MainStatus.ConnectionTest)?.result
     val selectedPingMillis = liveTest?.delayMillis?.takeIf { it > 0 } ?: storedPingMillis
-    val liveIpInfoText = liveTest?.ipAddress?.takeIf { it.isNotBlank() }?.let { ip ->
-        if (liveTest.country.isNullOrBlank()) "IP: $ip" else "IP: $ip \u00b7 ${liveTest.country}"
-    }
     // Auto-run one connection test shortly after connecting (and when the
-    // selected config changes while connected) so Home shows ping + IP
+    // selected config changes while connected) so Home shows the ping
     // without the user hunting for a test button.
     LaunchedEffect(isRunning, selectedGuid) {
         if (isRunning && !selectedGuid.isNullOrEmpty()) {
@@ -137,7 +135,8 @@ fun MainScreen(
             onAction(MainAction.TestCurrentServer)
         }
     }
-    // Filled by Online Update; recomputed whenever the group list refreshes.
+    // Filled by Online Update; shown in the Network sheet header area.
+    // Recomputed whenever the group list refreshes.
     val configInfoText = remember(groups, selectedGuid) {
         val version = MmkvManager.decodeSettingsString("online_update_config_version")
         val updatedAt = MmkvManager.decodeSettingsLong("online_update_last_time", 0L)
@@ -150,10 +149,6 @@ fun MainScreen(
             }
             else -> "Config: $version"
         }
-    }
-    val configVersionText = remember(groups, selectedGuid) {
-        MmkvManager.decodeSettingsString("online_update_config_version")
-            ?.takeIf { it.isNotBlank() } ?: "\u2014"
     }
     val hasConfigs = remember(groups, selectedGuid) {
         (groups.map { it.id } + AppConfig.DEFAULT_SUBSCRIPTION_ID).distinct()
@@ -432,9 +427,6 @@ fun MainScreen(
                     selectedName = selectedProfile?.remarks,
                     selectedProtocol = selectedProfile?.configType?.name,
                     selectedPingMillis = selectedPingMillis,
-                    configInfoText = configInfoText,
-                    configVersionText = configVersionText,
-                    externalIpInfoText = liveIpInfoText,
                     hasConfigs = hasConfigs,
                     hasSelectedConfig = !selectedGuid.isNullOrEmpty(),
                     onAction = onAction,
@@ -525,7 +517,16 @@ fun MainScreen(
                                     Icon(painterResource(R.drawable.ic_close_24dp), contentDescription = "Close")
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
+                            // Config version + last update, moved here from Home.
+                            Text(
+                                text = configInfoText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                            )
+                            Spacer(Modifier.height(10.dp))
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { onAction(MainAction.Search(it)) },
