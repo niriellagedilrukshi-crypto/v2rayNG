@@ -198,19 +198,20 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 - Managed from the web dashboard (Announcement section: publish bumps
   `id` by 1, clear writes the inactive state). No app build needed to
   send an announcement.
-- App checks on launch (throttled to once per 3 hours), on manual
+- App checks on launch (throttled to once per ~25 minutes), on manual
   Config Update, and via Dashboard → නිවේදන / Announcements (fresh
   fetch, re-read anytime). An announcement with `id` newer than the
   last-seen id in MMKV pops up once; dismissing marks it seen. Fetch
   failures are silent and never block connecting.
 - Notifications + missed announcements (2026-12-21): a WorkManager
-  periodic check (about every 3 hours, network required, unique work)
+  periodic check (about every 30 minutes, network required, unique
+  work with UPDATE policy so interval changes reach existing installs)
   fetches the same JSON in the background and posts a system
   notification (own channel "Announcements / නිවේදන", BigText) when
   the announcement is newer than the last-notified id and not yet
   seen; tapping it opens the app and shows the announcement dialog.
   Delivery is periodic, NOT instant push (no FCM/server): while the
-  app stays closed a notification can take up to ~3 hours to arrive;
+  app stays closed a notification can take up to ~30 minutes to arrive;
   opening the app or tapping Config Update checks immediately.
   POST_NOTIFICATIONS (Android 13+) is asked once after the first-open
   guide; if denied, no repeated nagging and the popup/bell still work.
@@ -243,13 +244,14 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 - Config/app updates are offered, not silently applied: on launch
   (after guide; announcement popup first, then app, then config, one
   dialog at a time) a newer config version (network check at most
-  hourly) or app build (at most daily, cached known build in between)
+  every ~25 minutes) or app build (at most hourly, cached known
+  build in between)
   shows a bilingual popup with Update now / Later. Later snoozes that
   version/build for 1 day and it is not applied meanwhile. First
   install / no configs still auto-fetches configs without a popup.
   Manual Config Update and Check Update unchanged; app Update now
   starts the existing in-app download. Failures are silent.
-- The ~3h background worker also checks both and posts one
+- The ~30-minute background worker also checks both and posts one
   notification per config version / app build on the separate
   "Updates / යාවත්කාලීන" channel (periodic, not instant push).
   Tap opens the matching popup; snooze prevents re-notify; showing

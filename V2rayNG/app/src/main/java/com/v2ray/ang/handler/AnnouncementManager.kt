@@ -22,7 +22,7 @@ import org.json.JSONObject
  *
  * Missed-announcement access: the latest announcement content is cached
  * in MMKV, so the Home bell badge and the drawer re-read work offline.
- * Background delivery is periodic (WorkManager, about every 3 hours),
+ * Background delivery is periodic (WorkManager, about every 30 minutes),
  * not instant push: there is no FCM/server involved.
  *
  * State, all in MMKV settings:
@@ -47,7 +47,7 @@ object AnnouncementManager {
     private const val KEY_CACHED_UPDATED_AT = "announcement_cached_updated_at"
 
     /** Launch check runs at most this often. */
-    private const val CHECK_INTERVAL_MS = 3L * 60L * 60L * 1000L
+    private const val CHECK_INTERVAL_MS = 25L * 60L * 1000L
 
     data class Announcement(
         val id: Long,

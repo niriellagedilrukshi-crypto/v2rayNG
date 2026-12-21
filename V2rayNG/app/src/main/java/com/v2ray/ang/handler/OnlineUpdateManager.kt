@@ -39,7 +39,7 @@ object OnlineUpdateManager {
     private const val KEY_NOTIFIED_VERSION = "online_update_notified_version"
 
     /** Launch check hits the network at most this often. */
-    private const val AUTO_CHECK_INTERVAL_MS = 60L * 60L * 1000L
+    private const val AUTO_CHECK_INTERVAL_MS = 25L * 60L * 1000L
 
     /** "Later" on the config-update popup snoozes that version this long. */
     private const val SNOOZE_MS = 24L * 60L * 60L * 1000L
@@ -99,7 +99,7 @@ object OnlineUpdateManager {
 
     /**
      * Launch check for a config update popup. Blocking; call from IO.
-     * Network check at most hourly. A newer remote version is NOT
+     * Network check at most every ~25 minutes. A newer remote version is NOT
      * applied silently: it is returned so the UI can offer it in a
      * popup, unless there are no configs yet (first install), in which
      * case it applies automatically. A version the user snoozed with

@@ -16,8 +16,8 @@ import java.util.concurrent.TimeUnit
  * Periodic background check: announcements, config updates, app updates.
  *
  * There is no push server/FCM: WorkManager runs this about every
- * 3 hours (network required, system-scheduled, battery friendly), so
- * an announcement notification can arrive up to ~3 hours after it is
+ * 30 minutes (network required, system-scheduled, battery friendly),
+ * so a notification can arrive up to ~30 minutes after it is
  * published while the app stays closed. Opening the app or tapping
  * Config Update checks immediately instead.
  *
@@ -54,7 +54,7 @@ class AnnouncementCheckWorker(
                     OnlineUpdateManager.markNotified(configVersion)
                 }
             }
-            // App update: network check at most daily inside the
+            // App update: network check at most hourly inside the
             // manager; known newer build notifies once per build.
             val appUpdate = UpdateCheckerManager.checkForLaunchPopup()
             if (appUpdate != null &&
@@ -78,18 +78,20 @@ class AnnouncementCheckWorker(
     companion object {
         private const val UNIQUE_WORK_NAME = "nexvpn_announcement_check"
 
-        /** Background check interval; matches the launch-check throttle. */
-        private const val INTERVAL_HOURS = 3L
+        /** Background check interval. */
+        private const val INTERVAL_MINUTES = 30L
 
         /**
-         * Enqueues the periodic check once (unique work, KEEP). Safe to
-         * call on every app open. The first run is delayed a little so
-         * an announcement the user is about to see as the launch popup
-         * does not also notify; after that it runs about every 3 hours.
+         * Enqueues the periodic check (unique work, UPDATE so an
+         * interval change replaces the schedule existing installs
+         * already have). Safe to call on every app open. The first run
+         * is delayed a little so an announcement the user is about to
+         * see as the launch popup does not also notify; after that it
+         * runs about every 30 minutes.
          */
         fun enqueue(context: Context) {
             val request = PeriodicWorkRequestBuilder<AnnouncementCheckWorker>(
-                INTERVAL_HOURS, TimeUnit.HOURS
+                INTERVAL_MINUTES, TimeUnit.MINUTES
             )
                 .setInitialDelay(30, TimeUnit.MINUTES)
                 .setConstraints(
@@ -100,7 +102,7 @@ class AnnouncementCheckWorker(
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request
             )
         }

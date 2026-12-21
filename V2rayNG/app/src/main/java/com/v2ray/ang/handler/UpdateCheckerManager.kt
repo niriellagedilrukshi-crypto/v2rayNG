@@ -29,7 +29,7 @@ object UpdateCheckerManager {
     private const val KEY_NOTIFIED_BUILD = "app_update_notified_build"
 
     /** Launch check hits the network at most this often. */
-    private const val CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
+    private const val CHECK_INTERVAL_MS = 60L * 60L * 1000L
 
     /** "Later" on the app-update popup snoozes that build this long. */
     private const val SNOOZE_MS = 24L * 60L * 60L * 1000L
@@ -41,7 +41,7 @@ object UpdateCheckerManager {
 
     /**
      * Launch check for the app-update popup. Network check at most
-     * once a day; a known newer build is offered from cache in
+     * once an hour; a known newer build is offered from cache in
      * between. Returns null when up to date, snoozed, or the check
      * fails (failures are silent). Never blocks app use.
      */
