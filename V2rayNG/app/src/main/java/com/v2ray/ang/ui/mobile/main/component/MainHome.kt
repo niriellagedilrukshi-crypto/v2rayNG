@@ -197,12 +197,13 @@ fun MainHome(
         // no scrolling. Scrolling is only a fallback on very short screens.
         val availH = maxHeight
         val scrollable = availH < 640.dp
-        // Reference proportions: emblem ~38% of screen width, power button
-        // ~42%, tall pill rows. Height-relative with clamps so one screen
-        // still fits without scrolling on a normal portrait phone.
-        // The old Config|Status|IP card is gone; its space goes to a
-        // bigger emblem and power button, closer to the reference.
-        val emblemBoxH = (availH * 0.30f).coerceIn(160.dp, 220.dp) *
+        // Reference proportions: tall pill rows and a large power button.
+        // The emblem stays clearly smaller than the power button so it
+        // does not dominate the screen. Height-relative with clamps so
+        // one screen still fits without scrolling on a normal portrait
+        // phone; Arrangement.SpaceBetween distributes the freed space
+        // between sections.
+        val emblemBoxH = (availH * 0.235f).coerceIn(140.dp, 180.dp) *
             if (hasConfigs) 1f else 0.60f
         val emblemSize = emblemBoxH * 0.80f
         val powerOuter = (availH * 0.22f).coerceIn(144.dp, 176.dp)
@@ -247,7 +248,7 @@ fun MainHome(
                 )
             }
 
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(8.dp))
 
             // Logo emblem over a faint dotted globe.
             Box(
@@ -289,7 +290,7 @@ fun MainHome(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
 
             // Compact status pill: dot + Connected/Disconnected. The
             // power button colour says the same thing at a glance.
@@ -474,7 +475,7 @@ fun MainHome(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
 
             // Large circular power button with outer ring.
             Box(contentAlignment = Alignment.Center) {
