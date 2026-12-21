@@ -203,3 +203,21 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   fetch, re-read anytime). An announcement with `id` newer than the
   last-seen id in MMKV pops up once; dismissing marks it seen. Fetch
   failures are silent and never block connecting.
+- Notifications + missed announcements (2026-12-21): a WorkManager
+  periodic check (about every 3 hours, network required, unique work)
+  fetches the same JSON in the background and posts a system
+  notification (own channel "Announcements / නිවේදන", BigText) when
+  the announcement is newer than the last-notified id and not yet
+  seen; tapping it opens the app and shows the announcement dialog.
+  Delivery is periodic, NOT instant push (no FCM/server): while the
+  app stays closed a notification can take up to ~3 hours to arrive;
+  opening the app or tapping Config Update checks immediately.
+  POST_NOTIFICATIONS (Android 13+) is asked once after the first-open
+  guide; if denied, no repeated nagging and the popup/bell still work.
+- The latest announcement content is cached in MMKV, so re-reading
+  works offline: the drawer item falls back to the cached copy when
+  the fetch fails, and a bell icon on the Home top bar shows a dot
+  badge while a cached announcement is unseen; tapping the bell
+  re-opens it. Seen = dialog dismissed via popup, bell, drawer or
+  notification tap (which also clears the notification); notified is
+  tracked separately so each announcement notifies at most once.
