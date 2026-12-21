@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -90,7 +91,8 @@ fun MainDrawerContent(
     onNavigate: (MainDestination) -> Unit,
     onAction: (MainAction) -> Unit = {},
     onClearData: () -> Unit = {},
-    onOnlineUpdated: () -> Unit = {}
+    onOnlineUpdated: () -> Unit = {},
+    onAnnouncementSeen: () -> Unit = {}
 ) {
     val drawerScrollState = rememberScrollState()
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }
@@ -98,7 +100,10 @@ fun MainDrawerContent(
     var showAnnouncements by remember { mutableStateOf(false) }
 
     if (showAnnouncements) {
-        AnnouncementsDialog(onDismiss = { showAnnouncements = false })
+        AnnouncementsDialog(
+            onDismiss = { showAnnouncements = false },
+            onAnnouncementSeen = onAnnouncementSeen
+        )
     }
 
     if (showGuide) {
@@ -108,7 +113,8 @@ fun MainDrawerContent(
     if (showOnlineUpdateInfo) {
         OnlineUpdateDialog(
             onDismiss = { showOnlineUpdateInfo = false },
-            onUpdated = onOnlineUpdated
+            onUpdated = onOnlineUpdated,
+            onAnnouncementSeen = onAnnouncementSeen
         )
     }
 
@@ -242,7 +248,12 @@ private fun DashboardItem(
 // into the app (OnlineUpdateManager) and replaces only online-fetched
 // configs; user-imported configs are kept, failures keep everything.
 @Composable
-internal fun OnlineUpdateDialog(onDismiss: () -> Unit, onUpdated: () -> Unit = {}) {
+internal fun OnlineUpdateDialog(
+    onDismiss: () -> Unit,
+    onUpdated: () -> Unit = {},
+    onAnnouncementSeen: () -> Unit = {}
+) {
+    val context = LocalContext.current
     var resultMessage by remember { mutableStateOf<String?>(null) }
     var announcement by remember {
         mutableStateOf<AnnouncementManager.Announcement?>(null)
@@ -267,8 +278,9 @@ internal fun OnlineUpdateDialog(onDismiss: () -> Unit, onUpdated: () -> Unit = {
         AnnouncementDialog(
             announcement = item,
             onDismiss = {
-                AnnouncementManager.markSeen(item)
+                AnnouncementManager.markSeen(item, context)
                 announcement = null
+                onAnnouncementSeen()
             }
         )
     }
@@ -322,17 +334,24 @@ internal fun AnnouncementDialog(
 }
 
 // Drawer "Announcements" item: fetch fresh and show the latest announcement
-// again, or a plain message when there is none.
+// again (cached copy when offline), or a plain message when there is none.
 @Composable
-internal fun AnnouncementsDialog(onDismiss: () -> Unit) {
+internal fun AnnouncementsDialog(
+    onDismiss: () -> Unit,
+    onAnnouncementSeen: () -> Unit = {}
+) {
+    val context = LocalContext.current
     var loaded by remember { mutableStateOf(false) }
     var announcement by remember {
         mutableStateOf<AnnouncementManager.Announcement?>(null)
     }
 
     LaunchedEffect(Unit) {
+        // Fresh fetch first; offline, fall back to the cached copy so a
+        // missed announcement can still be re-read.
         announcement = withContext(Dispatchers.IO) {
             AnnouncementManager.fetchLatest(force = true)
+                ?: AnnouncementManager.cachedAnnouncement()
         }
         loaded = true
     }
@@ -342,7 +361,8 @@ internal fun AnnouncementsDialog(onDismiss: () -> Unit) {
         AnnouncementDialog(
             announcement = item,
             onDismiss = {
-                AnnouncementManager.markSeen(item)
+                AnnouncementManager.markSeen(item, context)
+                onAnnouncementSeen()
                 onDismiss()
             }
         )

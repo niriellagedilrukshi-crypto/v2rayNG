@@ -1,5 +1,10 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -59,9 +64,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
@@ -174,11 +181,42 @@ fun MainScreen(
             mainViewModel.refreshSelectedGuid()
         }
     }
-    // Announcement check on app open (throttled inside
-    // AnnouncementManager). A new announcement pops up once; dismissing
-    // marks it seen. Waits until the first-open guide is dismissed.
+    // Announcements: check on app open (throttled inside
+    // AnnouncementManager); a new announcement pops up once and
+    // dismissing marks it seen. An unseen announcement found in the
+    // background instead lights the bell badge on the top bar, and
+    // tapping the bell (or the drawer item) re-opens it. Waits until
+    // the first-open guide is dismissed.
+    val context = LocalContext.current
     var announcement by remember {
         mutableStateOf<AnnouncementManager.Announcement?>(null)
+    }
+    var hasUnseenAnnouncement by remember {
+        mutableStateOf(AnnouncementManager.hasUnseenCached())
+    }
+    var showAnnouncements by remember { mutableStateOf(false) }
+    val refreshAnnouncementBadge = {
+        hasUnseenAnnouncement = AnnouncementManager.hasUnseenCached()
+    }
+    // Android 13+ notification permission: asked once, after the
+    // first-open guide, and never nagged again if denied. Without it
+    // the popup and bell badge still work; only the system
+    // notification is skipped.
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    LaunchedEffect(showGuide) {
+        if (showGuide) return@LaunchedEffect
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED &&
+            !MmkvManager.decodeSettingsBool("announcement_notif_permission_asked", false)
+        ) {
+            MmkvManager.encodeSettings("announcement_notif_permission_asked", true)
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
     LaunchedEffect(showGuide) {
         if (showGuide) return@LaunchedEffect
@@ -186,17 +224,47 @@ fun MainScreen(
         val latest = withContext(Dispatchers.IO) {
             AnnouncementManager.fetchLatest(force = false)
         }
+        refreshAnnouncementBadge()
         if (latest != null && AnnouncementManager.isUnseen(latest)) {
             announcement = latest
         }
+    }
+    // Announcement notification tap: MainActivity parks the request in
+    // AnnouncementManager; show the dialog (cached copy first, fresh
+    // fetch only when the cache cannot cover it).
+    val pendingAnnouncementId by AnnouncementManager.pendingShowAnnouncementId
+        .collectAsStateWithLifecycle()
+    LaunchedEffect(pendingAnnouncementId, showGuide) {
+        val requestedId = pendingAnnouncementId ?: return@LaunchedEffect
+        if (showGuide) return@LaunchedEffect
+        AnnouncementManager.consumeShowAnnouncementRequest()
+        val cached = AnnouncementManager.cachedAnnouncement()
+        val item = if (cached != null && cached.id >= requestedId) {
+            cached
+        } else {
+            withContext(Dispatchers.IO) {
+                AnnouncementManager.fetchLatest(force = true)
+            } ?: cached
+        }
+        if (item != null) {
+            announcement = item
+        }
+        refreshAnnouncementBadge()
     }
     announcement?.let { item ->
         AnnouncementDialog(
             announcement = item,
             onDismiss = {
-                AnnouncementManager.markSeen(item)
+                AnnouncementManager.markSeen(item, context)
                 announcement = null
+                refreshAnnouncementBadge()
             }
+        )
+    }
+    if (showAnnouncements) {
+        AnnouncementsDialog(
+            onDismiss = { showAnnouncements = false },
+            onAnnouncementSeen = refreshAnnouncementBadge
         )
     }
     val searchQuery = uiState.searchQuery
@@ -265,7 +333,8 @@ fun MainScreen(
             onUpdated = {
                 onAction(MainAction.RefreshGroups)
                 mainViewModel.refreshSelectedGuid()
-            }
+            },
+            onAnnouncementSeen = refreshAnnouncementBadge
         )
     }
 
@@ -300,7 +369,8 @@ fun MainScreen(
                 onOnlineUpdated = {
                     onAction(MainAction.RefreshGroups)
                     mainViewModel.refreshSelectedGuid()
-                }
+                },
+                onAnnouncementSeen = refreshAnnouncementBadge
             )
         }
     ) {
@@ -321,6 +391,17 @@ fun MainScreen(
                     },
                     onSearchToggle = { show: Boolean -> showSearch = show },
                     onMenuClick = { scope.launch { drawerState.open() } },
+                    hasUnseenAnnouncement = hasUnseenAnnouncement,
+                    onAnnouncementsClick = {
+                        // Unseen cached announcement opens straight away;
+                        // otherwise fetch/re-read like the drawer item.
+                        val cached = AnnouncementManager.cachedAnnouncement()
+                        if (cached != null && AnnouncementManager.isUnseen(cached)) {
+                            announcement = cached
+                        } else {
+                            showAnnouncements = true
+                        }
+                    },
                     onAction = onAction,
                     onMoreMenuAction = { action ->
                         when (action) {

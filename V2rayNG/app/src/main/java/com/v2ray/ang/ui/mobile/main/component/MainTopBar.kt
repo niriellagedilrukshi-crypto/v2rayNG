@@ -1,6 +1,10 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.heightIn
@@ -19,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -41,7 +46,9 @@ fun MainTopBar(
     onMoreMenuAction: (MainMoreMenuAction) -> Unit,
     title: String? = null,
     showListActions: Boolean = true,
-    onBackToHome: (() -> Unit)? = null
+    onBackToHome: (() -> Unit)? = null,
+    hasUnseenAnnouncement: Boolean = false,
+    onAnnouncementsClick: () -> Unit = {}
 ) {
     var showImportMenu by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -76,6 +83,26 @@ fun MainTopBar(
             }
         },
         actions = {
+          // Announcements bell: dot badge while an announcement is
+          // unseen; tap re-opens it (missed-announcement access).
+          IconButton(onClick = onAnnouncementsClick) {
+              Box {
+                  Icon(
+                      painterResource(R.drawable.ic_notifications_24dp),
+                      contentDescription = "\u0db1\u0dd2\u0dc0\u0dda\u0daf\u0db1 / Announcements"
+                  )
+                  if (hasUnseenAnnouncement) {
+                      Box(
+                          Modifier
+                              .align(Alignment.TopEnd)
+                              .offset(x = 2.dp, y = (-2).dp)
+                              .size(9.dp)
+                              .clip(CircleShape)
+                              .background(MaterialTheme.colorScheme.primary)
+                      )
+                  }
+              }
+          }
           if (showListActions) {
             if (!showSearch) {
                 IconButton(onClick = { onSearchToggle(true) }) {

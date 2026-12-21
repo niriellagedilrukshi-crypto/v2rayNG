@@ -16,6 +16,8 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.extension.toast
+import com.v2ray.ang.handler.AnnouncementCheckWorker
+import com.v2ray.ang.handler.AnnouncementManager
 import com.v2ray.ang.handler.SettingsChangeManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.helper.QRCodeScanContract
@@ -94,14 +96,29 @@ open class MainActivity : HelperBaseComponentActivity() {
         super.onCreate(savedInstanceState)
         mainViewModel.onAction(MainAction.Initialize)
 
-        checkAndRequestPermission(PermissionType.POST_NOTIFICATIONS) {}
+        // Periodic background announcement check (unique work, ~3h).
+        // POST_NOTIFICATIONS is requested from MainScreen once the
+        // first-open guide is dismissed, not on every launch here.
+        AnnouncementCheckWorker.enqueue(this)
         handleRefreshIntent(intent)
+        handleAnnouncementIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleRefreshIntent(intent)
+        handleAnnouncementIntent(intent)
+    }
+
+    // Announcement notification tap: ask MainScreen to show the dialog.
+    private fun handleAnnouncementIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(AppConfig.EXTRA_SHOW_ANNOUNCEMENT, false) == true) {
+            val id = intent.getLongExtra(AppConfig.EXTRA_ANNOUNCEMENT_ID, 0L)
+            intent.removeExtra(AppConfig.EXTRA_SHOW_ANNOUNCEMENT)
+            intent.removeExtra(AppConfig.EXTRA_ANNOUNCEMENT_ID)
+            AnnouncementManager.requestShowAnnouncement(id)
+        }
     }
 
     private fun handleRefreshIntent(intent: Intent?) {
