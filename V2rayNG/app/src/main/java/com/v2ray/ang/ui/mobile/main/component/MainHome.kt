@@ -95,7 +95,10 @@ fun MainHome(
     onAction: (MainAction) -> Unit,
     onOpenNetworkList: () -> Unit,
     onConfigUpdate: () -> Unit = onOpenNetworkList,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Spotlight-tour targets (bounds reporting only, no behaviour change).
+    networkRowModifier: Modifier = Modifier,
+    powerButtonModifier: Modifier = Modifier
 ) {
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
     var downloadBytes by remember { mutableLongStateOf(0L) }
@@ -372,6 +375,7 @@ fun MainHome(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .then(networkRowModifier)
                     .clip(RoundedCornerShape(50))
                     .border(1.dp, nexGlassBorder, RoundedCornerShape(50))
                     .clickable { onOpenNetworkList() },
@@ -494,6 +498,7 @@ fun MainHome(
                 )
                 Box(
                     modifier = Modifier
+                        .then(powerButtonModifier)
                         .size(powerInner)
                         .shadow(
                             elevation = if (isRunning) 24.dp else 8.dp,

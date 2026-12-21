@@ -275,3 +275,22 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   aggressive OEM task-killers could drop the VPN when swiping the
   app away. `:tasks` (test/subscription) and `:bg` (WorkManager)
   processes are unchanged; they are not on the connect path.
+
+## Advanced instructions: spotlight tour + troubleshooting wizard (2026-12-21, build 40)
+- Spotlight/highlight tour (Sinhala + English): dims Home and highlights
+  one real feature at a time (power button, Network row, Config Update
+  inside the opened Network sheet, announcement bell, dashboard menu)
+  with an explanation card, Back/Next/Skip and a step indicator.
+  Shown once (MMKV `nexvpn_tour_v1_shown`), including once after the
+  upgrade that introduced it; queued after the first-open guide and
+  before announcement/update popups and the notification-permission
+  ask. Replayable from Dashboard Help. Touches are consumed during the
+  tour so it cannot trigger connect/disconnect.
+- Dashboard Help is now a help centre: quick steps, tour replay, and a
+  troubleshooting wizard (Internet not working / Cannot connect /
+  Speed is slow / App update + Play Protect / No configs) with
+  step-by-step Sinhala+English fixes and in-app action buttons
+  (Config Update, Check for update) where a flow exists. Includes:
+  internet not working -> Config Update then reconnect; disconnect
+  the VPN before installing an app update; Play Protect 'Install
+  without scanning' note. Clear Data is not a wizard step.

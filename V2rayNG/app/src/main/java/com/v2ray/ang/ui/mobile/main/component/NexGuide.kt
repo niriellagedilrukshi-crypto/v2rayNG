@@ -1,36 +1,284 @@
 package com.v2ray.ang.ui.mobile.main.component
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.ui.mobile.compose.nexTeal
+import kotlin.math.roundToInt
 
 /** MMKV flag: first-open guide has been shown. */
 const val NEX_GUIDE_SHOWN_KEY = "nexvpn_guide_shown"
 
+/** MMKV flag: spotlight tour v1 has been shown (once, incl. after upgrade). */
+const val NEX_TOUR_SHOWN_KEY = "nexvpn_tour_v1_shown"
+
+/** Tour target keys; MainScreen registers real on-screen bounds per key. */
+object NexTourTarget {
+    const val POWER = "power"
+    const val NETWORK = "network"
+    const val CONFIG_UPDATE = "config_update"
+    const val BELL = "bell"
+    const val MENU = "menu"
+}
+
+private data class TourStep(
+    val target: String,
+    val titleEn: String,
+    val titleSi: String,
+    val bodyEn: String,
+    val bodySi: String
+)
+
+private val tourSteps = listOf(
+    TourStep(
+        NexTourTarget.POWER,
+        "Connect / disconnect",
+        "Connect / disconnect කරන්න",
+        "Tap the power button to connect. Tap it again to disconnect.",
+        "Connect වෙන්න power button එක ඔබන්න. Disconnect වෙන්න ආයෙත් ඒකම ඔබන්න."
+    ),
+    TourStep(
+        NexTourTarget.NETWORK,
+        "Choose a network",
+        "Network එක තෝරන්න",
+        "Tap here to open the network list and choose a config. " +
+            "The ping shows how fast it is - lower is better.",
+        "Network list එක අරින්න මෙතන ඔබලා config එකක් තෝරන්න. " +
+            "Ping එක අඩු නම් speed එක හොඳයි."
+    ),
+    TourStep(
+        NexTourTarget.CONFIG_UPDATE,
+        "Get new configs",
+        "අලුත් config ගන්න",
+        "Tap Config Update inside the network list to download the latest configs.",
+        "අලුත්ම config ගන්න network list එක ඇතුලේ තියෙන Config Update එක ඔබන්න."
+    ),
+    TourStep(
+        NexTourTarget.BELL,
+        "Announcements",
+        "නිවේදන",
+        "Important news appears here. A dot means there is a new " +
+            "announcement you have not seen yet.",
+        "වැදගත් නිවේදන මෙතනින් බලන්න පුළුවන්. තිතක් තියෙනවා නම් " +
+            "අලුත් නිවේදනයක් තියෙනවා."
+    ),
+    TourStep(
+        NexTourTarget.MENU,
+        "Dashboard",
+        "Dashboard එක",
+        "Open the dashboard for Online Update, Check for update, Help and Exit.",
+        "Online Update, Check for update, Help සහ Exit තියෙන්නේ " +
+            "dashboard එකේ. ඒක අරින්න මෙතන ඔබන්න."
+    )
+)
+
+val NEX_TOUR_STEP_COUNT: Int get() = tourSteps.size
+
+/** Index of the Config Update step (MainScreen opens the sheet for it). */
+val NEX_TOUR_CONFIG_STEP: Int
+    get() = tourSteps.indexOfFirst { it.target == NexTourTarget.CONFIG_UPDATE }
+
 /**
- * First-open guide (Sinhala + English), also reopened from Dashboard Help.
+ * Spotlight tour: dims the whole screen, cuts a clear hole around one
+ * real feature at a time and explains it in Sinhala + English.
+ * Touches are consumed so the tour never triggers connect etc.
+ */
+@Composable
+fun NexSpotlightTour(
+    step: Int,
+    targets: Map<String, Rect>,
+    onStepChange: (Int) -> Unit,
+    onFinish: () -> Unit
+) {
+    val current = tourSteps.getOrNull(step) ?: return
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    BackHandler {
+        if (step > 0) onStepChange(step - 1) else onFinish()
+    }
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { origin = it.boundsInRoot().topLeft }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { }
+    ) {
+        val density = LocalDensity.current
+        val maxW = constraints.maxWidth.toFloat()
+        val maxH = constraints.maxHeight.toFloat()
+        val pad = with(density) { 8.dp.toPx() }
+        val rawTarget = targets[current.target]
+        val hole = rawTarget?.let { r ->
+            Rect(
+                left = (r.left - origin.x - pad).coerceAtLeast(0f),
+                top = (r.top - origin.y - pad).coerceAtLeast(0f),
+                right = (r.right - origin.x + pad).coerceAtMost(maxW),
+                bottom = (r.bottom - origin.y + pad).coerceAtMost(maxH)
+            )
+        }
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        ) {
+            drawRect(Color.Black.copy(alpha = 0.78f))
+            if (hole != null && hole.width > 0f && hole.height > 0f) {
+                val radius = minOf(hole.width, hole.height) / 2f
+                    .coerceAtMost(with(density) { 28.dp.toPx() })
+                drawRoundRect(
+                    color = Color.Transparent,
+                    topLeft = hole.topLeft,
+                    size = hole.size,
+                    cornerRadius = CornerRadius(radius, radius),
+                    blendMode = BlendMode.Clear
+                )
+                drawRoundRect(
+                    color = nexTeal,
+                    topLeft = hole.topLeft,
+                    size = hole.size,
+                    cornerRadius = CornerRadius(radius, radius),
+                    style = Stroke(width = with(density) { 2.5.dp.toPx() })
+                )
+            }
+        }
+        // Explanation card: below the target when there is room, else above.
+        val cardEstPx = with(density) { 230.dp.toPx() }
+        val gapPx = with(density) { 16.dp.toPx() }
+        val cardY = when {
+            hole == null -> (maxH - cardEstPx - gapPx).coerceAtLeast(gapPx)
+            hole.bottom + gapPx + cardEstPx <= maxH -> hole.bottom + gapPx
+            else -> (hole.top - gapPx - cardEstPx).coerceAtLeast(gapPx)
+        }
+        Column(
+            Modifier
+                .offset { IntOffset(0, cardY.roundToInt()) }
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.dp, nexTeal.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+                .padding(18.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                tourSteps.indices.forEach { i ->
+                    Box(
+                        Modifier
+                            .size(if (i == step) 9.dp else 7.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (i == step) nexTeal
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            )
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "${step + 1} / ${tourSteps.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "${current.titleSi} / ${current.titleEn}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(current.bodySi, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                current.bodyEn,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onFinish) {
+                    Text("Skip / මඟ හරින්න")
+                }
+                Spacer(Modifier.weight(1f))
+                if (step > 0) {
+                    TextButton(onClick = { onStepChange(step - 1) }) {
+                        Text("Back / ආපසු")
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
+                Button(
+                    onClick = {
+                        if (step >= tourSteps.lastIndex) onFinish()
+                        else onStepChange(step + 1)
+                    },
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = nexTeal,
+                        contentColor = Color(0xFF00332C)
+                    )
+                ) {
+                    Text(
+                        if (step >= tourSteps.lastIndex) "Done / හරි"
+                        else "Next / ඊළඟ",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * First-open guide (Sinhala + English), shown once before the tour.
  * Three steps only: Config Update, choose a network, tap power,
  * plus a short Play Protect install note.
  */
@@ -48,7 +296,7 @@ fun NexGuideDialog(onDismiss: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "NexVPN \u0dc0\u0dd9\u0dad \u0dc3\u0dcf\u0daf\u0dbb\u0dba\u0dd9\u0dca\u0db1\u0dca \u0db4\u0dd2\u0dc5\u0dd2\u0d9c\u0db1\u0dca\u0db1\u0dc0\u0dcf",
+                    "NexVPN වෙත සාදරයෙන් පිළිගන්නවා",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -59,41 +307,22 @@ fun NexGuideDialog(onDismiss: () -> Unit) {
                 GuideStep(
                     number = "1",
                     english = "Tap Config Update to get configs",
-                    sinhala = "Config Update \u0d94\u0db6\u0dbd\u0dcf config \u0d9c\u0db1\u0dca\u0db1"
+                    sinhala = "Config Update ඔබලා config ගන්න"
                 )
                 Spacer(Modifier.height(14.dp))
                 GuideStep(
                     number = "2",
                     english = "Choose a network",
-                    sinhala = "Network \u0d91\u0d9a\u0d9a\u0dca \u0dad\u0ddd\u0dbb\u0db1\u0dca\u0db1"
+                    sinhala = "Network එකක් තෝරන්න"
                 )
                 Spacer(Modifier.height(14.dp))
                 GuideStep(
                     number = "3",
                     english = "Tap the power button to connect",
-                    sinhala = "Power button \u0d91\u0d9a \u0d94\u0db6\u0dbd\u0dcf connect \u0dc0\u0dd9\u0db1\u0dca\u0db1"
+                    sinhala = "Power button එක ඔබලා connect වෙන්න"
                 )
                 Spacer(Modifier.height(16.dp))
-                Column(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(nexTeal.copy(alpha = 0.10f))
-                        .padding(12.dp)
-                ) {
-                    Text(
-                        "Installing or updating? If Google Play Protect " +
-                            "says 'App scan recommended', that is normal " +
-                            "for apps outside Play Store - tap " +
-                            "'Install without scanning'.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Install/update \u0d9a\u0dbb\u0daf\u0dca\u0daf\u0dd2 'App scan recommended' \u0d9a\u0dd2\u0dba\u0dbd\u0dcf \u0d86\u0dc0\u0ddc\u0dad\u0dca, \u0d92\u0d9a Play Store \u0d91\u0d9a\u0dd9\u0db1\u0dca \u0db4\u0dd2\u0da7 app \u0dc0\u0dbd\u0da7 \u0dc3\u0dcf\u0db8\u0dcf\u0db1\u0dca\u200d\u0dba \u0daf\u0dd9\u0dba\u0d9a\u0dca \u2014 'Install without scanning' \u0d94\u0db6\u0db1\u0dca\u0db1.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                PlayProtectNote()
             }
         },
         confirmButton = {
@@ -106,13 +335,290 @@ fun NexGuideDialog(onDismiss: () -> Unit) {
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    "Start / \u0db4\u0da7\u0d82 \u0d9c\u0db1\u0dca\u0db1",
-                    fontWeight = FontWeight.Bold
-                )
+                Text("Start / පටන් ගන්න", fontWeight = FontWeight.Bold)
             }
         }
     )
+}
+
+private enum class HelpAction { NONE, CONFIG_UPDATE, CHECK_UPDATE }
+
+private data class HelpProblem(
+    val titleSi: String,
+    val titleEn: String,
+    val steps: List<Pair<String, String>>, // Sinhala to English
+    val action: HelpAction,
+    val actionLabel: String? = null
+)
+
+private val helpProblems = listOf(
+    HelpProblem(
+        titleSi = "Internet වැඩ නෑ",
+        titleEn = "Internet not working",
+        steps = listOf(
+            "Disconnect කරලා, VPN නැතුව සාමාන්‍ය internet වැඩද බලන්න." to
+                "Disconnect and check that normal internet works without the VPN.",
+            "Config Update ඔබලා, ආයෙ connect වෙන්න." to
+                "Tap Config Update, then reconnect.",
+            "වෙන network එකක් තෝරලා බලන්න." to
+                "Try a different network.",
+            "Phone එක restart කරලා ආයෙ try කරන්න." to
+                "Restart the phone and try again."
+        ),
+        action = HelpAction.CONFIG_UPDATE,
+        actionLabel = "Config Update කරන්න / Run Config Update"
+    ),
+    HelpProblem(
+        titleSi = "Connect වෙන්නේ නෑ",
+        titleEn = "Cannot connect",
+        steps = listOf(
+            "Wi-Fi / mobile data on ද, සාමාන්‍ය internet වැඩද බලන්න." to
+                "Check Wi-Fi / mobile data is on and normal internet works.",
+            "Network එකක් තෝරලා තියෙනවද බලන්න." to
+                "Make sure a network is selected.",
+            "Config Update ඔබලා, ආයෙ connect වෙන්න." to
+                "Tap Config Update, then reconnect.",
+            "වෙන network එකක් try කරන්න." to
+                "Try a different network.",
+            "App එක close කරලා ආයෙ open කරලා connect වෙන්න." to
+                "Close the app, open it again and connect."
+        ),
+        action = HelpAction.CONFIG_UPDATE,
+        actionLabel = "Config Update කරන්න / Run Config Update"
+    ),
+    HelpProblem(
+        titleSi = "Speed අඩුයි",
+        titleEn = "Speed is slow",
+        steps = listOf(
+            "Ping එක අඩු network එකක් තෝරන්න (teal පාට ping හොඳයි)." to
+                "Choose a network with low ping (teal ping is good).",
+            "Disconnect කරලා ආයෙ connect වෙන්න." to
+                "Disconnect and connect again.",
+            "Wi-Fi / data signal හොඳ තැනකට යන්න." to
+                "Move somewhere with better Wi-Fi / data signal.",
+            "Config Update කරලා අලුත් config ගන්න." to
+                "Run Config Update to get fresh configs."
+        ),
+        action = HelpAction.CONFIG_UPDATE,
+        actionLabel = "Config Update කරන්න / Run Config Update"
+    ),
+    HelpProblem(
+        titleSi = "App update / Play Protect",
+        titleEn = "App update / Play Protect",
+        steps = listOf(
+            "App update එක install කරන්න කලින් VPN එක disconnect කරන්න." to
+                "Disconnect the VPN before installing an app update.",
+            "'App scan recommended' කියලා ආවොත් 'Install without scanning' ඔබන්න. " +
+                "Play Store එකෙන් පිට app වලට ඒක සාමාන්‍ය දෙයක්." to
+                "If 'App scan recommended' appears, tap 'Install without scanning'. " +
+                "That is normal for apps outside the Play Store.",
+            "Check for update එකෙන් අලුත්ම build එක ගන්න." to
+                "Use Check for update to get the latest build."
+        ),
+        action = HelpAction.CHECK_UPDATE,
+        actionLabel = "Check for update / Update බලන්න"
+    ),
+    HelpProblem(
+        titleSi = "Config නැහැ",
+        titleEn = "No configs",
+        steps = listOf(
+            "Config Update ඔබන්න. Config ටික download වෙනවා." to
+                "Tap Config Update. The configs will download.",
+            "Internet වැඩද බලන්න. Config Update එකට internet ඕනේ." to
+                "Check internet works - Config Update needs internet.",
+            "Network list එක ඇරලා config ඇවිත්ද බලන්න." to
+                "Open the network list and check the configs arrived."
+        ),
+        action = HelpAction.CONFIG_UPDATE,
+        actionLabel = "Config Update කරන්න / Run Config Update"
+    )
+)
+
+/**
+ * Help (Dashboard): quick steps, spotlight-tour replay and a
+ * troubleshooting wizard - pick a problem, follow the steps, and use
+ * the in-app action button where one exists.
+ */
+@Composable
+fun NexHelpDialog(
+    onDismiss: () -> Unit,
+    onReplayTour: () -> Unit,
+    onConfigUpdate: () -> Unit,
+    onCheckUpdate: () -> Unit
+) {
+    var openProblem by remember { mutableIntStateOf(-1) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(26.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Text(
+                "උපදෙස් / Help",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                Modifier
+                    .heightIn(max = 540.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                GuideStep(
+                    number = "1",
+                    english = "Tap Config Update to get configs",
+                    sinhala = "Config Update ඔබලා config ගන්න"
+                )
+                Spacer(Modifier.height(12.dp))
+                GuideStep(
+                    number = "2",
+                    english = "Choose a network",
+                    sinhala = "Network එකක් තෝරන්න"
+                )
+                Spacer(Modifier.height(12.dp))
+                GuideStep(
+                    number = "3",
+                    english = "Tap the power button to connect",
+                    sinhala = "Power button එක ඔබලා connect වෙන්න"
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = onReplayTour,
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = nexTeal,
+                        contentColor = Color(0xFF00332C)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "App එක පෙන්නන tour එක ආයෙ බලන්න / Replay tour",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    "ප්‍රශ්නයක් තියෙනවද? / Having a problem?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                helpProblems.forEachIndexed { index, problem ->
+                    val open = openProblem == index
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(nexTeal.copy(alpha = if (open) 0.14f else 0.07f))
+                            .border(
+                                1.dp,
+                                nexTeal.copy(alpha = if (open) 0.5f else 0.22f),
+                                RoundedCornerShape(16.dp)
+                            )
+                            .clickable { openProblem = if (open) -1 else index }
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    problem.titleSi,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    problem.titleEn,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                if (open) "−" else "+",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = nexTeal,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (open) {
+                            Spacer(Modifier.height(10.dp))
+                            problem.steps.forEachIndexed { i, (si, en) ->
+                                Row {
+                                    Text(
+                                        "${i + 1}.",
+                                        fontWeight = FontWeight.Bold,
+                                        color = nexTeal
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(si, style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            en,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
+                            if (problem.action != HelpAction.NONE &&
+                                problem.actionLabel != null
+                            ) {
+                                Button(
+                                    onClick = {
+                                        when (problem.action) {
+                                            HelpAction.CONFIG_UPDATE -> onConfigUpdate()
+                                            HelpAction.CHECK_UPDATE -> onCheckUpdate()
+                                            HelpAction.NONE -> Unit
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = nexTeal,
+                                        contentColor = Color(0xFF00332C)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(problem.actionLabel, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                PlayProtectNote()
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close / වහන්න")
+            }
+        }
+    )
+}
+
+@Composable
+private fun PlayProtectNote() {
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(nexTeal.copy(alpha = 0.10f))
+            .padding(12.dp)
+    ) {
+        Text(
+            "Installing or updating? Disconnect the VPN first. If Google " +
+                "Play Protect says 'App scan recommended', that is normal " +
+                "for apps outside Play Store - tap 'Install without scanning'.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Install/update කරන්න කලින් VPN එක disconnect කරන්න. " +
+                "'App scan recommended' කියලා ආවොත්, ඒක Play Store එකෙන් " +
+                "පිට app වලට සාමාන්‍ය දෙයක් — 'Install without scanning' ඔබන්න.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 @Composable

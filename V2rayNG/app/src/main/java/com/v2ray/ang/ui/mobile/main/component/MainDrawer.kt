@@ -93,13 +93,28 @@ fun MainDrawerContent(
     onAction: (MainAction) -> Unit = {},
     onClearData: () -> Unit = {},
     onOnlineUpdated: () -> Unit = {},
-    onAnnouncementSeen: () -> Unit = {}
+    onAnnouncementSeen: () -> Unit = {},
+    onReplayTour: () -> Unit = {}
 ) {
     val drawerScrollState = rememberScrollState()
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
     if (showGuide) {
-        NexGuideDialog(onDismiss = { showGuide = false })
+        NexHelpDialog(
+            onDismiss = { showGuide = false },
+            onReplayTour = {
+                showGuide = false
+                onReplayTour()
+            },
+            onConfigUpdate = {
+                showGuide = false
+                showOnlineUpdateInfo = true
+            },
+            onCheckUpdate = {
+                showGuide = false
+                onNavigate(MainDestination.CheckUpdate)
+            }
+        )
     }
 
     if (showOnlineUpdateInfo) {

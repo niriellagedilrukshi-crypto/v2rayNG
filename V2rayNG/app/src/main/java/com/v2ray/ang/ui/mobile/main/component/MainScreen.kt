@@ -51,6 +51,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,6 +64,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -169,6 +173,31 @@ fun MainScreen(
             showGuide = false
         })
     }
+    // Spotlight tour: shown once (including once after the upgrade that
+    // introduced it, so existing users see it), replayable from Help.
+    // Queued after the first-open guide; popups below wait for it too.
+    var showTour by remember {
+        mutableStateOf(!MmkvManager.decodeSettingsBool(NEX_TOUR_SHOWN_KEY, false))
+    }
+    var tourStep by rememberSaveable { mutableIntStateOf(0) }
+    val tourActive = showTour && !showGuide
+    val tourTargets = remember { mutableStateMapOf<String, Rect>() }
+    val tourTarget: (String) -> Modifier = { key ->
+        Modifier.onGloballyPositioned { tourTargets[key] = it.boundsInRoot() }
+    }
+    val finishTour = {
+        MmkvManager.encodeSettings(NEX_TOUR_SHOWN_KEY, true)
+        showTour = false
+        tourStep = 0
+        showNetworkList = false
+    }
+    // The Config Update step opens the real Network sheet so the actual
+    // button is highlighted; other steps keep it closed.
+    LaunchedEffect(tourActive, tourStep) {
+        if (tourActive) {
+            showNetworkList = tourStep == NEX_TOUR_CONFIG_STEP
+        }
+    }
     // Announcements: check on app open (throttled inside
     // AnnouncementManager); a new announcement pops up once and
     // dismissing marks it seen. An unseen announcement found in the
@@ -197,8 +226,8 @@ fun MainScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
-    LaunchedEffect(showGuide) {
-        if (showGuide) return@LaunchedEffect
+    LaunchedEffect(showGuide, showTour) {
+        if (showGuide || showTour) return@LaunchedEffect
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
@@ -213,8 +242,8 @@ fun MainScreen(
     // Launch checks, in popup priority order: announcement, then app
     // update, then config update. Each is throttled inside its manager
     // and failures are silent. Dialogs render one at a time below.
-    LaunchedEffect(showGuide) {
-        if (showGuide) return@LaunchedEffect
+    LaunchedEffect(showGuide, showTour) {
+        if (showGuide || showTour) return@LaunchedEffect
         delay(2500)
         val latest = withContext(Dispatchers.IO) {
             AnnouncementManager.fetchLatest(force = false)
@@ -237,8 +266,8 @@ fun MainScreen(
     // behind any announcement by the render conditions below).
     val pendingConfigPopup by OnlineUpdateManager.pendingShowConfigPopup
         .collectAsStateWithLifecycle()
-    LaunchedEffect(pendingConfigPopup, showGuide) {
-        if (!pendingConfigPopup || showGuide) return@LaunchedEffect
+    LaunchedEffect(pendingConfigPopup, showGuide, showTour) {
+        if (!pendingConfigPopup || showGuide || showTour) return@LaunchedEffect
         OnlineUpdateManager.consumeShowConfigPopupRequest()
         val check = withContext(Dispatchers.IO) {
             OnlineUpdateManager.checkOnLaunch(fromNotification = true)
@@ -251,8 +280,8 @@ fun MainScreen(
     }
     val pendingAppPopup by UpdateCheckerManager.pendingShowAppPopup
         .collectAsStateWithLifecycle()
-    LaunchedEffect(pendingAppPopup, showGuide) {
-        if (!pendingAppPopup || showGuide) return@LaunchedEffect
+    LaunchedEffect(pendingAppPopup, showGuide, showTour) {
+        if (!pendingAppPopup || showGuide || showTour) return@LaunchedEffect
         UpdateCheckerManager.consumeShowAppPopupRequest()
         appUpdate = UpdateCheckerManager.knownUpdateResult()
             ?: UpdateCheckerManager.checkForLaunchPopup()
@@ -269,9 +298,9 @@ fun MainScreen(
     // fetch only when the cache cannot cover it).
     val pendingAnnouncementId by AnnouncementManager.pendingShowAnnouncementId
         .collectAsStateWithLifecycle()
-    LaunchedEffect(pendingAnnouncementId, showGuide) {
+    LaunchedEffect(pendingAnnouncementId, showGuide, showTour) {
         val requestedId = pendingAnnouncementId ?: return@LaunchedEffect
-        if (showGuide) return@LaunchedEffect
+        if (showGuide || showTour) return@LaunchedEffect
         AnnouncementManager.consumeShowAnnouncementRequest()
         val cached = AnnouncementManager.cachedAnnouncement()
         val item = if (cached != null && cached.id >= requestedId) {
@@ -286,7 +315,7 @@ fun MainScreen(
         }
         refreshAnnouncementBadge()
     }
-    announcement?.let { item ->
+    if (!tourActive) announcement?.let { item ->
         AnnouncementDialog(
             announcement = item,
             onDismiss = {
@@ -304,7 +333,7 @@ fun MainScreen(
     }
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }
     // App update popup (queued behind any announcement).
-    if (announcement == null) {
+    if (announcement == null && !tourActive) {
         appUpdate?.let { update ->
             AlertDialog(
                 onDismissRequest = {
@@ -339,7 +368,7 @@ fun MainScreen(
         }
     }
     // Config update popup (queued behind announcement + app update).
-    if (announcement == null && appUpdate == null) {
+    if (announcement == null && appUpdate == null && !tourActive) {
         configUpdateVersion?.let { version ->
             AlertDialog(
                 onDismissRequest = {
@@ -474,10 +503,16 @@ fun MainScreen(
                     onAction(MainAction.RefreshGroups)
                     mainViewModel.refreshSelectedGuid()
                 },
-                onAnnouncementSeen = refreshAnnouncementBadge
+                onAnnouncementSeen = refreshAnnouncementBadge,
+                onReplayTour = {
+                    scope.launch { drawerState.close() }
+                    tourStep = 0
+                    showTour = true
+                }
             )
         }
     ) {
+      Box(Modifier.fillMaxSize()) {
         Scaffold(
             contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
             topBar = {
@@ -495,6 +530,8 @@ fun MainScreen(
                     },
                     onSearchToggle = { show: Boolean -> showSearch = show },
                     onMenuClick = { scope.launch { drawerState.open() } },
+                    menuButtonModifier = tourTarget(NexTourTarget.MENU),
+                    bellButtonModifier = tourTarget(NexTourTarget.BELL),
                     hasUnseenAnnouncement = hasUnseenAnnouncement,
                     onAnnouncementsClick = {
                         // Unseen cached announcement opens straight away;
@@ -541,7 +578,9 @@ fun MainScreen(
                     onAction = onAction,
                     onOpenNetworkList = { showNetworkList = true },
                     onConfigUpdate = { showOnlineUpdateInfo = true },
-                    modifier = Modifier.padding(innerPadding)
+                    modifier = Modifier.padding(innerPadding),
+                    networkRowModifier = tourTarget(NexTourTarget.NETWORK),
+                    powerButtonModifier = tourTarget(NexTourTarget.POWER)
                 )
 
                 AnimatedVisibility(
@@ -595,6 +634,7 @@ fun MainScreen(
                                 )
                                 Button(
                                     onClick = { showOnlineUpdateInfo = true },
+                                    modifier = tourTarget(NexTourTarget.CONFIG_UPDATE),
                                     enabled = !showOnlineUpdateInfo,
                                     shape = RoundedCornerShape(50),
                                     colors = ButtonDefaults.buttonColors(
@@ -754,5 +794,14 @@ fun MainScreen(
                 }
             }
         }
+        if (tourActive) {
+            NexSpotlightTour(
+                step = tourStep,
+                targets = tourTargets,
+                onStepChange = { tourStep = it },
+                onFinish = finishTour
+            )
+        }
+      }
     }
 }

@@ -48,7 +48,10 @@ fun MainTopBar(
     showListActions: Boolean = true,
     onBackToHome: (() -> Unit)? = null,
     hasUnseenAnnouncement: Boolean = false,
-    onAnnouncementsClick: () -> Unit = {}
+    onAnnouncementsClick: () -> Unit = {},
+    // Spotlight-tour targets (bounds reporting only, no behaviour change).
+    menuButtonModifier: Modifier = Modifier,
+    bellButtonModifier: Modifier = Modifier
 ) {
     var showImportMenu by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
@@ -77,7 +80,7 @@ fun MainTopBar(
                     Icon(painterResource(R.drawable.ic_arrow_back_24dp), contentDescription = stringResource(R.string.acc_back))
                 }
             } else {
-                IconButton(onClick = onMenuClick) {
+                IconButton(onClick = onMenuClick, modifier = menuButtonModifier) {
                     Icon(painterResource(R.drawable.ic_menu_24dp), contentDescription = stringResource(R.string.acc_open_menu))
                 }
             }
@@ -85,7 +88,7 @@ fun MainTopBar(
         actions = {
           // Announcements bell: dot badge while an announcement is
           // unseen; tap re-opens it (missed-announcement access).
-          IconButton(onClick = onAnnouncementsClick) {
+          IconButton(onClick = onAnnouncementsClick, modifier = bellButtonModifier) {
               Box {
                   Icon(
                       painterResource(R.drawable.ic_notifications_24dp),
