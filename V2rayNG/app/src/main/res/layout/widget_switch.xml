@@ -22,7 +22,7 @@
             android:layout_gravity="center"
             android:importantForAccessibility="no"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_play_24dp" />
+            android:src="@drawable/ic_nex_n_muted" />
     </FrameLayout>
 
     <TextView

@@ -414,3 +414,59 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 - **Workflow**: docs/SPEC-only pushes (`**.md`, `docs/**`) do not build;
   concurrency group per ref with `cancel-in-progress: false` (never
   cancel mid-publish); `:app:testFdroidDebugUnitTest` gates the publish.
+
+## Polish audit fixes (2026-12-22, Phase 3)
+- **Languages**: `localeFilters` is exactly `en` + `si` and the
+  `Language` enum only has auto/English/Sinhala, so Android per-app
+  language offers exactly the two shipped languages (no partial
+  upstream translations mixing with the NexVPN UI). Sinhala gaps
+  filled (Clear Data toast, pin-fetching, tile first-use, delete
+  counts, permission/logcat/menu strings, hardcoded "Config Update"
+  labels). The update dialog shows a localized generic note, never
+  the raw English GitHub release notes.
+- **Background language**: `NexLanguage` re-reads the persisted
+  choice from MMKV on every string access (and the worker refreshes
+  explicitly), so `:bg` notifications follow the chosen language
+  instead of the language at process start.
+- **Problem report**: log loads immediately on open; share/copy with
+  an empty log reloads and shows a localized message instead of
+  sending an empty file.
+- **Entry points**: QR launcher shortcut removed (both shortcut
+  files), `ScScannerActivity` deleted, and the exported
+  `UrlSchemeActivity` (share-sheet SEND + `nexvpn://install-config` /
+  `install-sub` deep links) deleted with its view model - configs
+  arrive via Config Update (clipboard/file import code stays hidden
+  in-app as before). Exit asks for confirmation while connected.
+- **Honest traffic/ping**: Home totals/speed come from the core's
+  proxy-outbound counters accumulated in `CoreServiceManager`
+  (direct/blocked and the app's own direct traffic excluded), not
+  TrafficStats UID bytes. Pings carry a measurement timestamp and
+  show their age ("just now" / "5m ago" / ...); a failed test
+  overwrites the stored value (timeout) instead of leaving a stale
+  good ping.
+- **IP check**: HTTPS endpoints only (cleartext ip-api.com removed;
+  a configured non-HTTPS endpoint is ignored).
+- **Errors**: no raw English exception toasts; failures show the
+  localized plain message, detail stays in the log.
+- **Local proxy auth**: the loopback SOCKS/HTTP proxy (10808)
+  requires a random per-install credential generated once into MMKV
+  (`SettingsManager.ensureLocalProxyCredentials`); LAN sharing and
+  system-HTTP-proxy append are forced off, inbounds always bind
+  loopback, and custom raw-JSON profiles have socks/http inbounds
+  forced to loopback + the same credential. All internal consumers
+  (hev tun2socks, HttpUtil, IP check, update download) already send
+  the credential from the same getters, so this was feasible without
+  breaking the core. Other apps on the phone can no longer use the
+  tunnel through the unauthenticated loopback proxy.
+- **Backup**: `allowBackup=false` (MMKV holds configs/credentials;
+  nothing user-critical needs cloud backup - Config Update restores
+  configs).
+- **Tile/widget**: tile tap decides from live core state (not the
+  possibly stale tile state) and shows a localized
+  Connected/Disconnected subtitle; start/stop requests a tile rebind
+  + widget redraw; widget redraws optimistically on tap, refreshes
+  every 30 minutes, and uses the Zigzag N mark. Round launcher icon
+  gained the monochrome layer.
+- **Naming/cleanup**: README + fastlane metadata say NexVPN (GPL /
+  upstream v2rayNG attribution kept); unused `AppConfig.APP_API_URL`
+  and the `GitHubRelease` DTO removed.

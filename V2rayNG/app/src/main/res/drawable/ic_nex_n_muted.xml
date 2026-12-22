@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- NexVPN Zigzag N (widget): teal left pillar + zigzag diagonal, white right pillar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#9FB3AE"
+        android:pathData="M66,40 L80,26 L80,82 L66,82 Z" />
+    <path
+        android:fillColor="#00C2A8"
+        android:pathData="M28,82 L28,26 L43,26 L65,54 L52,54 L68,82 L55,82 L43,63 L43,82 Z" />
+</vector>

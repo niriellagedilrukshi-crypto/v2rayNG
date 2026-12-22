@@ -73,6 +73,20 @@ object CoreServiceManager {
     @Volatile
     private var isReloading = false
 
+    /**
+     * Session VPN (proxy-outbound) traffic totals, accumulated from the
+     * core stats counters each time they are queried (the notification
+     * poll). Direct/blocked outbounds and the app's own direct traffic
+     * (Config Update, update checks) are excluded, unlike the old
+     * TrafficStats UID totals which counted all of those. Reset on
+     * every fresh core start; a reload keeps counting.
+     */
+    private val sessionProxyDownlink = AtomicLong(0)
+    private val sessionProxyUplink = AtomicLong(0)
+
+    fun sessionDownloadBytes(): Long = sessionProxyDownlink.get()
+    fun sessionUploadBytes(): Long = sessionProxyUplink.get()
+
     /** MMKV key holding the running config GUID ("" when stopped). */
     const val KEY_RUNNING_GUID = "nexvpn_running_guid"
 
@@ -125,6 +139,8 @@ object CoreServiceManager {
             return false
         }
 
+        sessionProxyDownlink.set(0)
+        sessionProxyUplink.set(0)
         try {
             doStartCoreLoop(service, vpnInterface)
             return true
@@ -421,7 +437,16 @@ object CoreServiceManager {
                 )
             )
         }
-//        LogUtil.d(AppConfig.TAG, "Queried outbound traffic stats: $result")
+        // Accumulate the session totals from this (resetting) query so
+        // Home can show honest VPN-only totals without querying itself.
+        result.forEach { stat ->
+            if (stat.tag != AppConfig.TAG_DIRECT && stat.tag != AppConfig.TAG_BLOCKED) {
+                when (stat.direction) {
+                    AppConfig.DOWNLINK -> sessionProxyDownlink.addAndGet(stat.value)
+                    AppConfig.UPLINK -> sessionProxyUplink.addAndGet(stat.value)
+                }
+            }
+        }
         return result
     }
 

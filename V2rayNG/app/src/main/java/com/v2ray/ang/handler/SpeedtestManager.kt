@@ -54,8 +54,10 @@ object SpeedtestManager {
     }
 
     fun getRemoteIPInfo(): RemoteEndpointInfo? {
+        // HTTPS only: a cleartext endpoint would leak the exit IP lookup
+        // (and could be spoofed) on the tunnel path.
         val configured = MmkvManager.decodeSettingsString(AppConfig.PREF_IP_API_URL)
-            .takeIf { !it.isNullOrBlank() }
+            .takeIf { !it.isNullOrBlank() && it.startsWith("https://") }
         // Try the configured/default endpoint first, then free no-key fallbacks.
         // A single endpoint (e.g. ipapi.co) can be rate-limited or blocked
         // through some tunnels, which left Home showing "IP: \u2014" forever.
@@ -63,7 +65,6 @@ object SpeedtestManager {
             configured ?: AppConfig.IP_API_URL,
             "https://api.ip.sb/geoip",
             "https://ipapi.co/json/",
-            "http://ip-api.com/json/",
             "https://api.ipify.org?format=json"
         ).distinct()
         val proxyUsername = SettingsManager.getSocksUsername()

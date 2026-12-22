@@ -149,7 +149,7 @@ fun CheckUpdateScreen(
             text = {
                 val scrollState = rememberScrollState()
                 Text(
-                    text = result.releaseNotes.orEmpty(),
+                    text = NexLanguage.strings.updateNotesGeneric,
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(scrollState)

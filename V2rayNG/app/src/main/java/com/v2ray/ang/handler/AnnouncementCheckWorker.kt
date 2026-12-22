@@ -32,6 +32,9 @@ class AnnouncementCheckWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        // This runs in the :bg process, which may hold a stale language
+        // from before the user picked/changed it in the main process.
+        NexLanguage.refresh()
         // Each check has its own try/catch: one failing (e.g. a bad
         // announcement fetch) must never skip the config/app checks
         // behind it, which is how update notifications got delayed.

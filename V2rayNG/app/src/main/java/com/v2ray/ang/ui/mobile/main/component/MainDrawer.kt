@@ -103,6 +103,7 @@ fun MainDrawerContent(
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
     var showLanguagePicker by remember { mutableStateOf(false) }
+    var showExitConfirm by remember { mutableStateOf(false) }
     if (showGuide) {
         NexHelpDialog(
             onDismiss = { showGuide = false },
@@ -133,6 +134,27 @@ fun MainDrawerContent(
             onDismiss = { showOnlineUpdateInfo = false },
             onUpdated = onOnlineUpdated,
             onAnnouncementSeen = onAnnouncementSeen
+        )
+    }
+
+    if (showExitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirm = false },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text(NexLanguage.strings.exitConfirmTitle) },
+            text = { Text(NexLanguage.strings.exitConfirmBody) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExitConfirm = false
+                    onAction(MainAction.Exit)
+                }) { Text(NexLanguage.strings.exit) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitConfirm = false }) {
+                    Text(NexLanguage.strings.cancel)
+                }
+            }
         )
     }
 
@@ -193,7 +215,7 @@ fun MainDrawerContent(
                 color = nexTeal,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
             )
-            DashboardItem(R.drawable.ic_cloud_download_24dp, "Config Update") {
+            DashboardItem(R.drawable.ic_cloud_download_24dp, NexLanguage.strings.configUpdate) {
                 showOnlineUpdateInfo = true
             }
             DashboardItem(
@@ -217,7 +239,13 @@ fun MainDrawerContent(
                 onClearData()
             }
             DashboardItem(R.drawable.ic_exit_24dp, NexLanguage.strings.exit) {
-                onAction(MainAction.Exit)
+                // Exiting disconnects: confirm first while connected so a
+                // stray tap does not drop the VPN silently.
+                if (CoreServiceManager.isRunning()) {
+                    showExitConfirm = true
+                } else {
+                    onAction(MainAction.Exit)
+                }
             }
         }
     }
@@ -316,7 +344,7 @@ internal fun OnlineUpdateDialog(
         onDismissRequest = { if (resultMessage != null) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Config Update") },
+        title = { Text(NexLanguage.strings.configUpdate) },
         text = {
             val message = resultMessage
             if (message == null) {

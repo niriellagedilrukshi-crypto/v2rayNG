@@ -127,22 +127,10 @@ android {
 
     androidResources {
         generateLocaleConfig = true
-        localeFilters += listOf(
-            "en",
-            "si",
-            "zh-rCN",
-            "zh-rTW",
-            "vi",
-            "ru",
-            "fa",
-            "ar",
-            "az",
-            "bn",
-            "bqi-rIR",
-            "pt-rBR",
-            "pt-rPT",
-            "ps"
-        )
+        // NexVPN ships Sinhala + English only: Android per-app language
+        // must offer exactly these two, never the upstream locales whose
+        // partial translations would mix with the NexVPN UI strings.
+        localeFilters += listOf("en", "si")
     }
 
     packaging {

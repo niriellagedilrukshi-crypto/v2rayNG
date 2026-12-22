@@ -8,21 +8,12 @@ enum class Language(
     val languageTag: String,
     val nativeName: String,
 ) {
+    // NexVPN is Sinhala + English only (2026-12-22). The upstream locales
+    // were removed so neither the in-app picker nor Android per-app
+    // language can select a partial translation that mixes with the UI.
     AUTO("auto", "", "auto"),
     ENGLISH("en", "en", "English"),
-    SINHALA("si", "si", "සිංහල"),
-    CHINA("zh-rCN", "zh-CN", "中文简体"),
-    TRADITIONAL_CHINESE("zh-rTW", "zh-TW", "中文繁體"),
-    VIETNAMESE("vi", "vi", "Tiếng Việt"),
-    RUSSIAN("ru", "ru", "Русский"),
-    PERSIAN("fa", "fa", "فارسی"),
-    ARABIC("ar", "ar", "عربي"),
-    AZERBAIJANI("az", "az", "Azərbaycanca"),
-    BANGLA("bn", "bn", "বাংলা"),
-    BAKHTIARI("bqi-rIR", "bqi-IR", "لۊری بختیاری"),
-    PORTUGUESE_BR("pt-rBR", "pt-BR", "Português (Brasil)"),
-    PORTUGUESE_PT("pt-rPT", "pt-PT", "Português (Portugal)"),
-    PASHTO("ps", "ps", "پښتو");
+    SINHALA("si", "si", "සිංහල");
 
     val locale: Locale?
         get() = languageTag.takeIf { it.isNotEmpty() }?.let(Locale::forLanguageTag)
@@ -54,15 +45,6 @@ enum class Language(
             }?.let { return it }
 
             val locale = Locale.forLanguageTag(languageTag)
-            if (locale.language == "zh") {
-                return if (
-                    locale.script == "Hant" || locale.country in setOf("TW", "HK", "MO")
-                ) {
-                    TRADITIONAL_CHINESE
-                } else {
-                    CHINA
-                }
-            }
 
             return entries.find { lang ->
                 val l = lang.locale ?: return@find false

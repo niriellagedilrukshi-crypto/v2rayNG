@@ -751,7 +751,7 @@ class MainViewModel(
                     }
                     setupGroupTab(forceRefresh = true)
                     refreshSelectedGuid()
-                    toast(getString(R.string.title_del_config_count, count))
+                    toast(NexLanguage.strings.clearDataDone.format(count))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {

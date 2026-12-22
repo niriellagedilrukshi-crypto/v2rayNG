@@ -501,7 +501,10 @@ object MmkvManager {
             return
         }
         val aff = decodeServerAffiliationInfo(guid) ?: ServerAffiliationInfo()
+        // A failed test (negative) overwrites the old value too: a stale
+        // good ping must not survive a newer timeout.
         aff.testDelayMillis = testResult
+        aff.testDelayTimeMillis = System.currentTimeMillis()
         serverAffStorage.encode(guid, JsonUtil.toJson(aff))
     }
 
@@ -514,6 +517,7 @@ object MmkvManager {
         keys?.forEach { key ->
             decodeServerAffiliationInfo(key)?.let { aff ->
                 aff.testDelayMillis = 0
+                aff.testDelayTimeMillis = 0
                 serverAffStorage.encode(key, JsonUtil.toJson(aff))
             }
         }

@@ -34,9 +34,16 @@ class QSTileService : TileService() {
         if (state == Tile.STATE_INACTIVE) {
             qsTile?.state = Tile.STATE_INACTIVE
             qsTile?.label = getString(R.string.app_name)
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                qsTile?.subtitle = com.v2ray.ang.handler.NexLanguage.strings.disconnected
+            }
         } else if (state == Tile.STATE_ACTIVE) {
             qsTile?.state = Tile.STATE_ACTIVE
             qsTile?.label = CoreServiceManager.getRunningServerName()
+                .ifBlank { getString(R.string.app_name) }
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                qsTile?.subtitle = com.v2ray.ang.handler.NexLanguage.strings.connected
+            }
         }
 
         qsTile?.updateTile()
@@ -80,7 +87,10 @@ class QSTileService : TileService() {
      */
     override fun onClick() {
         super.onClick()
-        when (qsTile.state) {
+        // Decide from the live core state, not qsTile.state: the tile
+        // can be stale (state changed while the panel was closed), and
+        // the first tap must do the expected thing.
+        when (if (CoreServiceManager.isRunning()) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE) {
             Tile.STATE_INACTIVE -> {
                 if (LauncherManager.needsVpnPermission(this)) {
                     // Park the request; MainActivity asks for the

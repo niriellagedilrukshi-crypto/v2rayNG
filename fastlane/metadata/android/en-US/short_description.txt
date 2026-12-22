@@ -1,1 +1,1 @@
-A V2Ray client for Android, support Xray core and v2fly core
+Simple VPN for Android (Sinhala + English). Tap Config Update, choose a network, connect.

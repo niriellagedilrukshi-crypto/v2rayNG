@@ -140,7 +140,6 @@ object AppConfig {
     const val GITHUB_DOWNLOAD_URL = "$GITHUB_URL/%s/releases/latest/download"
     const val ANDROID_PACKAGE_NAME_LIST_URL = "$GITHUB_RAW_URL/2dust/androidpackagenamelist/master/proxy.txt"
     const val APP_URL = "$GITHUB_URL/niriellagedilrukshi-crypto/v2rayNG"
-    const val APP_API_URL = "https://api.github.com/repos/niriellagedilrukshi-crypto/v2rayNG/releases"
     const val APP_ISSUES_URL = "$APP_URL/issues"
     const val APP_WIKI_MODE = APP_URL
     const val APP_PRIVACY_POLICY = "$GITHUB_RAW_URL/niriellagedilrukshi-crypto/v2rayNG/sevennet-ui/CR.md"

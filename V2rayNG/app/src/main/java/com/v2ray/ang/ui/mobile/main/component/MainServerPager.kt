@@ -420,8 +420,15 @@ private fun ServerListItem(
     doubleColumnDisplay: Boolean,
     actions: ServerRowActions
 ) {
+    val pingAge = NexLanguage.pingAgeText(
+        remember(row.guid, row.testDelayMillis) {
+            com.v2ray.ang.handler.MmkvManager
+                .decodeServerAffiliationInfo(row.guid)?.testDelayTimeMillis ?: 0L
+        }
+    )
     val pingText = when {
-        row.testDelayMillis > 0L -> "${row.testDelayMillis} ms"
+        row.testDelayMillis > 0L ->
+            "${row.testDelayMillis} ms" + (pingAge?.let { " \u00b7 $it" } ?: "")
         row.testDelayMillis < 0L -> NexLanguage.strings.timeout
         else -> null
     }

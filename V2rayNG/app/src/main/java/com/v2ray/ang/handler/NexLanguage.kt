@@ -39,11 +39,45 @@ object NexLanguage {
         runCatching { AppLocaleManager.setApplicationLanguage(lang.code) }
     }
 
+    /**
+     * Re-read the persisted choice. The background worker runs in the
+     * `:bg` process, where this object may have been initialised before
+     * the user picked (or changed) the language in the main process;
+     * without this, background notifications kept the stale language.
+     * MMKV is multi-process, so the stored value is always current.
+     */
+    fun refresh() {
+        val stored = load()
+        if (stored != current) current = stored
+    }
+
     val strings: NexStrings
-        get() = if (current == NexLang.SI) NexStringsSi else NexStringsEn
+        get() {
+            refresh()
+            return if (current == NexLang.SI) NexStringsSi else NexStringsEn
+        }
+
+    /**
+     * Age label for a stored ping ("just now" / "5m ago" / ...), or null
+     * when the measurement time is unknown (pre-Phase-3 data).
+     */
+    fun pingAgeText(measuredAtMillis: Long, nowMillis: Long = System.currentTimeMillis()): String? {
+        if (measuredAtMillis <= 0L) return null
+        val ageMinutes = ((nowMillis - measuredAtMillis) / 60_000L).coerceAtLeast(0L)
+        val s = strings
+        return when {
+            ageMinutes < 2L -> s.pingJustNow
+            ageMinutes < 60L -> s.pingMinutesAgo.format(ageMinutes)
+            ageMinutes < 60L * 24L -> s.pingHoursAgo.format(ageMinutes / 60L)
+            else -> s.pingDaysAgo.format(ageMinutes / (60L * 24L))
+        }
+    }
 
     /** Pick the Sinhala or English variant of an existing string pair. */
-    fun pick(si: String, en: String): String = if (current == NexLang.SI) si else en
+    fun pick(si: String, en: String): String {
+        refresh()
+        return if (current == NexLang.SI) si else en
+    }
 }
 
 data class NexStrings(
@@ -150,7 +184,17 @@ data class NexStrings(
     val deleteAllConfirm: String,
     val deleteDuplicateConfirm: String,
     val deleteInvalidConfirm: String,
-    val deleteProfileConfirm: String
+    val deleteProfileConfirm: String,
+    val configUpdate: String,
+    val clearDataDone: String, // %d configs removed
+    val exitConfirmTitle: String,
+    val exitConfirmBody: String,
+    val updateNotesGeneric: String,
+    val logEmpty: String,
+    val pingJustNow: String,
+    val pingMinutesAgo: String, // %d
+    val pingHoursAgo: String, // %d
+    val pingDaysAgo: String // %d
 )
 
 private val NexStringsEn = NexStrings(
@@ -256,7 +300,17 @@ private val NexStringsEn = NexStrings(
     deleteAllConfirm = "Delete all configs and groups? You can get configs back with Config Update.",
     deleteDuplicateConfirm = "Delete duplicate configs currently shown?",
     deleteInvalidConfirm = "Please test the configs first. Delete invalid configs currently shown?",
-    deleteProfileConfirm = "Delete this config?"
+    deleteProfileConfirm = "Delete this config?",
+    configUpdate = "Config Update",
+    clearDataDone = "Data cleared. %d config(s) removed.",
+    exitConfirmTitle = "Exit NexVPN?",
+    exitConfirmBody = "You are connected. Exiting will disconnect the VPN.",
+    updateNotesGeneric = "A new NexVPN version is ready. Tap Update now to install it - your configs stay.",
+    logEmpty = "No log yet. Use the app, then open the problem report again.",
+    pingJustNow = "just now",
+    pingMinutesAgo = "%dm ago",
+    pingHoursAgo = "%dh ago",
+    pingDaysAgo = "%dd ago"
 )
 
 private val NexStringsSi = NexStrings(
@@ -361,5 +415,15 @@ private val NexStringsSi = NexStrings(
     deleteAllConfirm = "Config සහ group ඔක්කොම මකන්නද? Config Update එකෙන් config ආයෙ ගන්න පුළුවන්.",
     deleteDuplicateConfirm = "දැන් පේන duplicate config මකන්නද?",
     deleteInvalidConfirm = "මුලින් config test කරන්න. දැන් පේන invalid config මකන්නද?",
-    deleteProfileConfirm = "මේ config එක මකන්නද?"
+    deleteProfileConfirm = "මේ config එක මකන්නද?",
+    configUpdate = "Config Update",
+    clearDataDone = "Data මැකුණා. Config %dක් අයින් වුණා.",
+    exitConfirmTitle = "NexVPN එකෙන් ඉවත් වෙන්නද?",
+    exitConfirmBody = "ඔබ connect වෙලා ඉන්නේ. ඉවත් වුණොත් VPN එක disconnect වෙනවා.",
+    updateNotesGeneric = "අලුත් NexVPN version එකක් ලෑස්තියි. Install කරන්න දැන් update කරන්න ඔබන්න - config ටික එහෙමම තියෙනවා.",
+    logEmpty = "තවම log එකක් නැහැ. App එක පාවිච්චි කරලා ආයෙ ගැටලු වාර්තාව අරින්න.",
+    pingJustNow = "දැන්",
+    pingMinutesAgo = "මිනිත්තු %dකට කලින්",
+    pingHoursAgo = "පැය %dකට කලින්",
+    pingDaysAgo = "දින %dකට කලින්"
 )

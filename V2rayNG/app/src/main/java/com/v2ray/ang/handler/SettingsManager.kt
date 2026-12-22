@@ -31,6 +31,7 @@ import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import java.io.File
 import java.io.FileOutputStream
+import java.security.SecureRandom
 import kotlin.random.Random
 
 object SettingsManager {
@@ -77,6 +78,12 @@ object SettingsManager {
     private fun migrateNexVpnCoreDefaults() {
         MmkvManager.encodeSettings(AppConfig.PREF_IPV6_ENABLED, true)
         MmkvManager.encodeSettings(AppConfig.PREF_SPEED_ENABLED, true)
+        // Local proxy hardening (settings hidden): never share the proxy
+        // with the LAN and never hand it to other apps as a system HTTP
+        // proxy; it stays loopback-only and authenticated (below).
+        MmkvManager.encodeSettings(AppConfig.PREF_PROXY_SHARING, false)
+        MmkvManager.encodeSettings(AppConfig.PREF_APPEND_HTTP_PROXY, false)
+        ensureLocalProxyCredentials()
 
         val migrationKey = "nexvpn_core_defaults_v2_migrated"
         if (MmkvManager.decodeSettingsBool(migrationKey, false)) return
@@ -323,6 +330,35 @@ object SettingsManager {
             return newPort
         }
         return null
+    }
+
+    /**
+     * The local SOCKS/HTTP proxy (127.0.0.1:10808) requires auth with a
+     * random per-install credential, generated once and kept in MMKV.
+     * Without this, any other app on the phone could use the tunnel
+     * through the unauthenticated loopback proxy. Every internal
+     * consumer (hev tun2socks, HttpUtil fetches, IP check, update
+     * download) already reads these getters and sends the credential,
+     * so nothing user-visible changes. Existing user-set credentials
+     * (hidden settings) are kept.
+     */
+    @Synchronized
+    fun ensureLocalProxyCredentials() {
+        val user = getSocksUsername()
+        val pass = getSocksPassword()
+        if (user != null && pass != null) return
+        val random = SecureRandom()
+        fun token(bytes: Int): String {
+            val buf = ByteArray(bytes)
+            random.nextBytes(buf)
+            return buf.joinToString("") { "%02x".format(it) }
+        }
+        if (user == null) {
+            MmkvManager.encodeSettings(AppConfig.PREF_SOCKS_USERNAME, "nex" + token(6))
+        }
+        if (pass == null) {
+            MmkvManager.encodeSettings(AppConfig.PREF_SOCKS_PASSWORD, token(16))
+        }
     }
 
     fun getSocksUsername(): String? {

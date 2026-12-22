@@ -1,7 +1,5 @@
 package com.v2ray.ang.ui.mobile.main.component
 
-import android.net.TrafficStats
-import android.os.Process
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -61,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
+import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.ui.mobile.compose.nexBackgroundBrush
 import com.v2ray.ang.ui.mobile.compose.nexBlue
@@ -91,6 +90,7 @@ fun MainHome(
     selectedName: String?,
     selectedProtocol: String?,
     selectedPingMillis: Long = 0L,
+    selectedPingTimeMillis: Long = 0L,
     hasConfigs: Boolean = true,
     hasSelectedConfig: Boolean = true,
     onAction: (MainAction) -> Unit,
@@ -117,27 +117,35 @@ fun MainHome(
             uploadSpeed = 0L
             return@LaunchedEffect
         }
-        val uid = Process.myUid()
-        val startRx = TrafficStats.getUidRxBytes(uid)
-        val startTx = TrafficStats.getUidTxBytes(uid)
-        var prevRx = startRx
-        var prevTx = startTx
+        // Totals/speed come from the core's proxy-outbound counters
+        // (accumulated in CoreServiceManager), so they show VPN traffic
+        // only - not the app's own direct traffic (Config Update,
+        // update checks) that the old TrafficStats UID totals included.
+        // The counters refresh on the notification poll (~3s); speed is
+        // the delta over the real elapsed time between changes.
+        var prevRx = CoreServiceManager.sessionDownloadBytes()
+        var prevTx = CoreServiceManager.sessionUploadBytes()
         var prevTime = System.currentTimeMillis()
         val startTime = prevTime
         while (true) {
             delay(1000)
             val now = System.currentTimeMillis()
             elapsedSeconds = (now - startTime) / 1000
-            val rx = TrafficStats.getUidRxBytes(uid)
-            val tx = TrafficStats.getUidTxBytes(uid)
-            downloadBytes = if (rx >= 0 && startRx >= 0) (rx - startRx).coerceAtLeast(0) else 0L
-            uploadBytes = if (tx >= 0 && startTx >= 0) (tx - startTx).coerceAtLeast(0) else 0L
-            val dtSeconds = ((now - prevTime) / 1000.0).coerceAtLeast(0.1)
-            downloadSpeed = if (rx >= 0 && prevRx >= 0) ((rx - prevRx).coerceAtLeast(0) / dtSeconds).toLong() else 0L
-            uploadSpeed = if (tx >= 0 && prevTx >= 0) ((tx - prevTx).coerceAtLeast(0) / dtSeconds).toLong() else 0L
-            prevRx = rx
-            prevTx = tx
-            prevTime = now
+            val rx = CoreServiceManager.sessionDownloadBytes()
+            val tx = CoreServiceManager.sessionUploadBytes()
+            downloadBytes = rx
+            uploadBytes = tx
+            if (rx != prevRx || tx != prevTx) {
+                val dtSeconds = ((now - prevTime) / 1000.0).coerceAtLeast(0.1)
+                downloadSpeed = ((rx - prevRx).coerceAtLeast(0) / dtSeconds).toLong()
+                uploadSpeed = ((tx - prevTx).coerceAtLeast(0) / dtSeconds).toLong()
+                prevRx = rx
+                prevTx = tx
+                prevTime = now
+            } else if (now - prevTime > 6000) {
+                downloadSpeed = 0L
+                uploadSpeed = 0L
+            }
         }
     }
 
@@ -353,7 +361,7 @@ Spacer(Modifier.height(8.dp))
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Config Update", fontWeight = FontWeight.Bold)
+                            Text(NexLanguage.strings.configUpdate, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -396,8 +404,11 @@ Spacer(Modifier.height(8.dp))
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        val pingAge = NexLanguage.pingAgeText(selectedPingTimeMillis)
                         val pingPart = when {
-                            selectedPingMillis > 0 -> "${selectedPingMillis} ms"
+                            selectedPingMillis > 0 ->
+                                "${selectedPingMillis} ms" +
+                                    (pingAge?.let { " \u00b7 $it" } ?: "")
                             selectedPingMillis < 0 -> NexLanguage.strings.timeout
                             else -> null
                         }

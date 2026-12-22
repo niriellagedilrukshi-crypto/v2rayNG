@@ -112,6 +112,8 @@ object CoreConfigManager {
         systemObj.addProperty("statsOutboundUplink", true)
         systemObj.addProperty("statsOutboundDownlink", true)
 
+        hardenCustomInbounds(json)
+
         if (!needTun()) {
             return JsonUtil.toJsonPretty(json)?.let { ConfigResult(true, configContext.guid, it) } ?: result
         }
@@ -153,6 +155,33 @@ object CoreConfigManager {
         }
 
         return JsonUtil.toJsonPretty(json)?.let { ConfigResult(true, configContext.guid, it) } ?: result
+    }
+
+    /**
+     * Custom (raw JSON) profiles must not open an unauthenticated or
+     * LAN-facing local proxy either: any socks/http inbound is forced
+     * to loopback with the per-install credential.
+     */
+    private fun hardenCustomInbounds(json: JsonObject) {
+        val inbounds = json.get("inbounds")?.takeIf { it.isJsonArray }?.asJsonArray ?: return
+        SettingsManager.ensureLocalProxyCredentials()
+        val user = SettingsManager.getSocksUsername() ?: return
+        val pass = SettingsManager.getSocksPassword() ?: return
+        for (elem in inbounds) {
+            val inbound = elem.takeIf { it.isJsonObject }?.asJsonObject ?: continue
+            val protocol = inbound.get("protocol")
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+            if (protocol != "socks" && protocol != "http") continue
+            inbound.addProperty("listen", AppConfig.LOOPBACK)
+            val settings = inbound.get("settings")?.takeIf { it.isJsonObject }?.asJsonObject
+                ?: JsonObject().also { inbound.add("settings", it) }
+            settings.addProperty("auth", "password")
+            val account = JsonObject().apply {
+                addProperty("user", user)
+                addProperty("pass", pass)
+            }
+            settings.add("accounts", JsonArray().apply { add(account) })
+        }
     }
 
     /**
@@ -513,6 +542,7 @@ object CoreConfigManager {
 
         val enableLocalProxy = forcedByHev || forcedBySocksRoot || MmkvManager.decodeSettingsBool(AppConfig.PREF_ENABLE_LOCAL_PROXY, true)
 
+        SettingsManager.ensureLocalProxyCredentials()
         val socksPort = SettingsManager.getSocksPort()
         val socksUsername = SettingsManager.getSocksUsername()
         val socksPassword = SettingsManager.getSocksPassword()
@@ -521,9 +551,8 @@ object CoreConfigManager {
             inbound1.settings = V2rayConfig.InboundBean.InSettingsBean()
         }
 
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_PROXY_SHARING) != true) {
-            inbound1.listen = AppConfig.LOOPBACK
-        }
+        // Always loopback: LAN proxy sharing is forced off in NexVPN.
+        inbound1.listen = AppConfig.LOOPBACK
         inbound1.port = socksPort
         inbound1.settings?.udp = MmkvManager.decodeSettingsBool(AppConfig.PREF_SOCKS_ENABLE_UDP, AppConfig.DEFAULT_SOCKS_ENABLE_UDP)
         if (socksUsername != null && socksPassword != null) {

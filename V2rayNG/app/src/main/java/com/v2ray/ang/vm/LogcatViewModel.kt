@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewModelScope
 import com.v2ray.ang.AppConfig
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.R
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
@@ -32,6 +33,13 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
     private var allLogs: List<String> = emptyList()
 
+    init {
+        // Load immediately on open: previously the report stayed empty
+        // until the refresh button was tapped, and sharing then sent an
+        // empty file.
+        loadLogcat()
+    }
+
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -51,6 +59,11 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
 
     fun copyLogcat() {
         val all = filteredLogs.value.joinToString("\n")
+        if (all.isBlank()) {
+            toastError(NexLanguage.strings.logEmpty)
+            loadLogcat()
+            return
+        }
         Utils.setClipboard(app, all)
         toast(R.string.toast_success)
     }
@@ -86,6 +99,13 @@ class LogcatViewModel(application: Application) : BaseViewModel(application) {
     }
 
     fun shareLogcat(cacheDir: File) {
+        // Never share an empty file: if nothing is loaded yet, load
+        // first and ask the user to tap share again once it shows.
+        if (filteredLogs.value.isEmpty()) {
+            toastError(NexLanguage.strings.logEmpty)
+            loadLogcat()
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val logText = filteredLogs.value.joinToString("\n")
 

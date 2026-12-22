@@ -101,9 +101,10 @@ object LauncherManager {
         }
         try {
             startContextService(context, token)
+            refreshTileAndWidget(context)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
-            context.toast(e.message ?: e.javaClass.simpleName)
+            context.toast(NexLanguage.strings.connectionFailed)
             return false
         }
         return true
@@ -129,6 +130,39 @@ object LauncherManager {
         nextToken()
         MmkvManager.encodeSettings(KEY_PENDING_VPN_START, false)
         MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, "")
+        refreshTileAndWidget(context)
+    }
+
+    /**
+     * Ask Android to rebind the QS tile and redraw the widget so their
+     * icon/state never lag the real core state (stale tile/widget made
+     * the first tap do the opposite of what the icon suggested).
+     */
+    fun refreshTileAndWidget(context: Context) {
+        runCatching {
+            android.service.quicksettings.TileService.requestListeningState(
+                context,
+                android.content.ComponentName(
+                    context, com.v2ray.ang.service.QSTileService::class.java
+                )
+            )
+        }
+        runCatching {
+            val manager = android.appwidget.AppWidgetManager.getInstance(context)
+            val ids = manager.getAppWidgetIds(
+                android.content.ComponentName(
+                    context, com.v2ray.ang.receiver.WidgetProvider::class.java
+                )
+            )
+            if (ids.isNotEmpty()) {
+                context.sendBroadcast(
+                    Intent(context, com.v2ray.ang.receiver.WidgetProvider::class.java).apply {
+                        action = android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                        putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                    }
+                )
+            }
+        }
     }
 
     /** Restarts the active daemon without starting a stopped service. */
@@ -291,7 +325,7 @@ object LauncherManager {
             startContextServiceNow(context, config, token)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
-            context.toast(e.message ?: e.javaClass.simpleName)
+            context.toast(NexLanguage.strings.connectionFailed)
         }
     }
 

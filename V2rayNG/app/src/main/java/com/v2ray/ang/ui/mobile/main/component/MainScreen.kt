@@ -132,12 +132,19 @@ fun MainScreen(
     val selectedProfile = remember(selectedGuid, groups) {
         selectedGuid?.let { MmkvManager.decodeServerConfig(it) }
     }
-    val storedPingMillis = remember(selectedGuid, groups) {
-        selectedGuid?.let { MmkvManager.decodeServerAffiliationInfo(it)?.testDelayMillis } ?: 0L
+    val storedPing = remember(selectedGuid, groups) {
+        selectedGuid?.let { MmkvManager.decodeServerAffiliationInfo(it) }
     }
-    // Live result of the automatic connection test below (ping).
+    // Live result of the automatic connection test below (ping). A
+    // failed live test replaces the stored value (shows timeout)
+    // instead of leaving a stale good ping on screen.
     val liveTest = (uiState.status as? MainStatus.ConnectionTest)?.result
-    val selectedPingMillis = liveTest?.delayMillis?.takeIf { it > 0 } ?: storedPingMillis
+    val selectedPingMillis = liveTest?.delayMillis ?: storedPing?.testDelayMillis ?: 0L
+    val selectedPingTimeMillis = if (liveTest != null) {
+        System.currentTimeMillis()
+    } else {
+        storedPing?.testDelayTimeMillis ?: 0L
+    }
     // Auto-run one connection test shortly after connecting (and when the
     // selected config changes while connected) so Home shows the ping
     // without the user hunting for a test button.
@@ -587,6 +594,7 @@ fun MainScreen(
                     selectedName = selectedProfile?.remarks,
                     selectedProtocol = selectedProfile?.configType?.name,
                     selectedPingMillis = selectedPingMillis,
+                    selectedPingTimeMillis = selectedPingTimeMillis,
                     hasConfigs = hasConfigs,
                     hasSelectedConfig = !selectedGuid.isNullOrEmpty(),
                     onAction = onAction,

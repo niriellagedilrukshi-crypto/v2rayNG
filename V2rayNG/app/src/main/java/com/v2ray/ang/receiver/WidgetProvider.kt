@@ -45,13 +45,17 @@ class WidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         remoteViews.setOnClickPendingIntent(R.id.layout_switch, pendingIntent)
-        if (isRunning) {
-            remoteViews.setInt(R.id.image_switch, "setImageResource", R.drawable.ic_stop_24dp)
-            remoteViews.setInt(R.id.layout_background, "setBackgroundResource", R.drawable.ic_rounded_corner_active)
-        } else {
-            remoteViews.setInt(R.id.image_switch, "setImageResource", R.drawable.ic_play_24dp)
-            remoteViews.setInt(R.id.layout_background, "setBackgroundResource", R.drawable.ic_rounded_corner_inactive)
-        }
+        // Zigzag N mark in both states; the background carries the
+        // on/off state (teal = connected, muted = disconnected).
+        remoteViews.setInt(
+            R.id.image_switch, "setImageResource",
+            if (isRunning) R.drawable.ic_nex_n_white else R.drawable.ic_nex_n_muted
+        )
+        remoteViews.setInt(
+            R.id.layout_background, "setBackgroundResource",
+            if (isRunning) R.drawable.ic_rounded_corner_active
+            else R.drawable.ic_rounded_corner_inactive
+        )
 
         for (appWidgetId in appWidgetIds) {
             appWidgetManager.updateAppWidget(appWidgetId, remoteViews)
@@ -68,11 +72,23 @@ class WidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (AppConfig.BROADCAST_ACTION_WIDGET_CLICK == intent.action) {
-            if (CoreServiceManager.isRunning()) {
+            // Toggle from the live core state (never the drawn icon),
+            // then redraw immediately with the expected new state; the
+            // state broadcast corrects it if the start fails.
+            val wasRunning = CoreServiceManager.isRunning()
+            if (wasRunning) {
                 LauncherManager.stopService(context)
             } else {
                 LauncherManager.startServiceFromToggle(context)
             }
+            AppWidgetManager.getInstance(context)?.let { manager ->
+                updateWidgetBackground(
+                    context, manager,
+                    manager.getAppWidgetIds(ComponentName(context, WidgetProvider::class.java)),
+                    !wasRunning
+                )
+            }
+            LauncherManager.refreshTileAndWidget(context)
         } else if (AppConfig.BROADCAST_ACTION_ACTIVITY == intent.action) {
             AppWidgetManager.getInstance(context)?.let { manager ->
                 when (intent.getIntExtra("key", 0)) {
