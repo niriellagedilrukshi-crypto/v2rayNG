@@ -243,9 +243,7 @@ object OnlineUpdateManager {
             success = false,
             changed = false,
             count = 0,
-            message = NexLanguage.strings.configUpdateFailed + "
-
-" + reason
+            message = NexLanguage.strings.configUpdateFailed + "\n" + reason
         )
 
     /** Fetches via the local proxy first (works when the tunnel is up and the
