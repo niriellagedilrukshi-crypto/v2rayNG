@@ -98,12 +98,15 @@ object OnlineUpdateManager {
             return Result(true, changed = check.appliedChanged, count = 0,
                 message = "Launch check done")
         }
-        MmkvManager.encodeSettings(KEY_LAST_CHECK, now)
-
-        val text = fetchConfigText()
+        // Manual fetch gets a cache-buster (raw CDN caching delayed
+        // fresh config lists); the launch throttle is stamped only
+        // after a successful fetch so a failure does not suppress
+        // the next automatic check.
+        val text = fetchConfigText(manual = true)
         if (text.isNullOrBlank()) {
             return failure(NexLanguage.strings.configCheckInternet)
         }
+        MmkvManager.encodeSettings(KEY_LAST_CHECK, now)
 
         val hash = sha256(text)
         return try {
@@ -139,8 +142,8 @@ object OnlineUpdateManager {
         ) {
             return LaunchCheck()
         }
+        val text = fetchConfigText(manual = false) ?: return LaunchCheck()
         MmkvManager.encodeSettings(KEY_LAST_CHECK, now)
-        val text = fetchConfigText() ?: return LaunchCheck()
         val remote = versionMarker.find(text)?.groupValues?.getOrNull(1)
             ?.toIntOrNull() ?: return LaunchCheck()
         if (remote <= applied) {
@@ -221,11 +224,21 @@ object OnlineUpdateManager {
             .filter { !it.pinnedCA256.isNullOrBlank() }
             .associate { pinIdentity(it) to it.pinnedCA256 }
 
+        // Candidate config lines (distinct, non-blank, non-comment),
+        // so invalid lines are reported instead of silently dropped.
+        val totalLines = text.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .distinct().size
+
         // Append the new configs first; nothing is removed until the import
         // has succeeded, so a bad file can never wipe existing configs.
         val (count, _) = AngConfigManager.importBatchConfig(text, "", true)
         if (count <= 0) {
-            return failure(NexLanguage.strings.configListInvalid)
+            return failure(
+                NexLanguage.strings.configListInvalid +
+                    partialNote(imported = 0, total = totalLines)
+            )
         }
 
         val after = MmkvManager.decodeServerList(groupId)
@@ -287,12 +300,16 @@ object OnlineUpdateManager {
         MmkvManager.encodeSettings(KEY_SNOOZE_VERSION, 0L)
         MmkvManager.encodeSettings(KEY_SNOOZE_UNTIL, 0L)
 
-        LogUtil.i(AppConfig.TAG, "Online update applied: ${newGuids.size} configs")
+        LogUtil.i(
+            AppConfig.TAG,
+            "Online update applied: ${newGuids.size} of $totalLines configs"
+        )
         return Result(
             success = true,
             changed = true,
             count = newGuids.size,
-            message = NexLanguage.strings.configsUpdated.format(newGuids.size),
+            message = NexLanguage.strings.configsUpdated.format(newGuids.size) +
+                partialNote(imported = newGuids.size, total = totalLines),
             replacedRunningConfig = replacedRunning
         )
     }
@@ -307,6 +324,15 @@ object OnlineUpdateManager {
             profile.sni.orEmpty().trim().lowercase(),
         ).joinToString("|")
 
+    /** Localized "X of Y imported, Z invalid skipped" note, or empty
+     * when every candidate line imported. */
+    private fun partialNote(imported: Int, total: Int): String {
+        val invalid = total - imported
+        if (total <= 0 || invalid <= 0) return ""
+        return "\n" + NexLanguage.strings.configsPartial
+            .format(imported, total, invalid)
+    }
+
     private fun failure(reason: String): Result =
         Result(
             success = false,
@@ -316,17 +342,24 @@ object OnlineUpdateManager {
         )
 
     /** Fetches via the local proxy first (works when the tunnel is up and the
-     * direct route is blocked), then directly, like subscription updates. */
-    private fun fetchConfigText(): String? {
+     * direct route is blocked), then directly, like subscription updates.
+     * Manual updates add a cache-buster so a just-published config list
+     * is not hidden by raw CDN caching; automatic checks stay cacheable. */
+    private fun fetchConfigText(manual: Boolean): String? {
+        val url = if (manual) {
+            CONFIG_URL + "?t=" + System.currentTimeMillis()
+        } else {
+            CONFIG_URL
+        }
         val attempts = listOf(
             UrlContentRequest(
-                url = CONFIG_URL,
+                url = url,
                 timeout = 8000,
                 httpPort = SettingsManager.getHttpPort(),
                 proxyUsername = SettingsManager.getSocksUsername(),
                 proxyPassword = SettingsManager.getSocksPassword()
             ),
-            UrlContentRequest(url = CONFIG_URL, timeout = 15000)
+            UrlContentRequest(url = url, timeout = 15000)
         )
         for (request in attempts) {
             try {

@@ -32,13 +32,20 @@ class AnnouncementCheckWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        return try {
+        // Each check has its own try/catch: one failing (e.g. a bad
+        // announcement fetch) must never skip the config/app checks
+        // behind it, which is how update notifications got delayed.
+        try {
             val latest = AnnouncementManager.fetchLatest(force = true)
             if (latest != null && AnnouncementManager.shouldNotify(latest)) {
                 if (AnnouncementNotifier.notify(applicationContext, latest)) {
                     AnnouncementManager.markNotified(latest)
                 }
             }
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "Announcement background check failed: ${e.message}")
+        }
+        try {
             // Config update: offer via notification once per version.
             // checkOnLaunch respects the popup snooze, so "Later" does
             // not immediately re-notify; first install auto-applies.
@@ -54,9 +61,14 @@ class AnnouncementCheckWorker(
                     OnlineUpdateManager.markNotified(configVersion)
                 }
             }
-            // App update: network check at most hourly inside the
-            // manager; known newer build notifies once per build.
-            val appUpdate = UpdateCheckerManager.checkForLaunchPopup()
+        } catch (e: Exception) {
+            LogUtil.w(AppConfig.TAG, "Config background check failed: ${e.message}")
+        }
+        try {
+            // App update: force a fresh raw-file check on every worker
+            // run (the manager's failure backoff still applies); known
+            // newer build notifies once per build.
+            val appUpdate = UpdateCheckerManager.checkForLaunchPopup(forceNetwork = true)
             if (appUpdate != null &&
                 UpdateCheckerManager.shouldNotify(appUpdate.latestBuild)
             ) {
@@ -67,12 +79,11 @@ class AnnouncementCheckWorker(
                     UpdateCheckerManager.markNotified(appUpdate.latestBuild)
                 }
             }
-            Result.success()
         } catch (e: Exception) {
-            // Never retry-storm: the next periodic run checks again.
-            LogUtil.w(AppConfig.TAG, "Announcement background check failed: ${e.message}")
-            Result.success()
+            LogUtil.w(AppConfig.TAG, "App update background check failed: ${e.message}")
         }
+        // Never retry-storm: the next periodic run checks again.
+        return Result.success()
     }
 
     companion object {
@@ -82,12 +93,17 @@ class AnnouncementCheckWorker(
         private const val INTERVAL_MINUTES = 30L
 
         /**
-         * Enqueues the periodic check (unique work, UPDATE so an
-         * interval change replaces the schedule existing installs
-         * already have). Safe to call on every app open. The first run
-         * is delayed a little so an announcement the user is about to
-         * see as the launch popup does not also notify; after that it
-         * runs about every 30 minutes.
+         * Enqueues the periodic check (unique work, KEEP). Safe to call
+         * on every app open: KEEP leaves an existing schedule untouched,
+         * so opening the app never resets the initial delay / next run
+         * (the old UPDATE policy restarted the 30-minute clock on every
+         * open, and frequent opens could starve the worker entirely).
+         * The first run after install is delayed a little so an
+         * announcement the user is about to see as the launch popup
+         * does not also notify; after that it runs about every
+         * 30 minutes. Tradeoff: changing INTERVAL_MINUTES in a future
+         * build will not move existing installs' schedules; rename
+         * UNIQUE_WORK_NAME if that is ever needed.
          */
         fun enqueue(context: Context) {
             val request = PeriodicWorkRequestBuilder<AnnouncementCheckWorker>(
@@ -102,7 +118,7 @@ class AnnouncementCheckWorker(
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.UPDATE,
+                ExistingPeriodicWorkPolicy.KEEP,
                 request
             )
         }

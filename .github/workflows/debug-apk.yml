@@ -5,9 +5,21 @@ on:
   push:
     branches:
       - sevennet-ui
+    # Docs/SPEC-only pushes must not burn a build number or publish
+    # an identical APK.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
 
 permissions:
   contents: write
+
+# One build at a time; a running build is never cancelled mid-publish
+# (that could leave a release/latest-build.json mismatch). A newer
+# push queues behind it.
+concurrency:
+  group: nexvpn-build-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-debug:
@@ -22,6 +34,28 @@ jobs:
         submodules: 'recursive'
         fetch-depth: '0'
         persist-credentials: false
+
+    # Signing fail-safe: a published APK must always be release-signed
+    # with the NexVPN key (in-place updates depend on it). If any
+    # signing secret is missing, fail before building instead of
+    # silently publishing a debug-signed APK.
+    - name: Require release signing secrets
+      env:
+        RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+        RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+      run: |
+        missing=""
+        [ -n "$RELEASE_KEYSTORE_B64" ] || missing="$missing RELEASE_KEYSTORE_B64"
+        [ -n "$RELEASE_KEYSTORE_PASSWORD" ] || missing="$missing RELEASE_KEYSTORE_PASSWORD"
+        [ -n "$RELEASE_KEY_PASSWORD" ] || missing="$missing RELEASE_KEY_PASSWORD"
+        [ -n "$RELEASE_KEY_ALIAS" ] || missing="$missing RELEASE_KEY_ALIAS"
+        if [ -n "$missing" ]; then
+          echo "::error::Release signing secret(s) missing:$missing - refusing to build/publish a debug-signed APK."
+          exit 1
+        fi
+        echo "All release signing secrets present."
 
     - name: Setup Android SDK
       uses: android-actions/setup-android@v4
@@ -85,10 +119,17 @@ jobs:
         distribution: 'temurin'
         java-version: '21'
 
-    # Release signing: when the RELEASE_KEYSTORE_B64 secret exists, build the
-    # release variant signed with the private NexVPN release key. Until the
-    # secrets are added in GitHub (Settings > Secrets and variables > Actions),
-    # fall back to the committed debug key so builds keep working.
+    # Unit tests for the shipped variant gate the publish: a red test
+    # means no release and no latest-build.json update.
+    - name: Run unit tests
+      run: |
+        cd ${{ github.workspace }}/V2rayNG
+        echo "sdk.dir=${ANDROID_HOME}" > local.properties
+        chmod 755 gradlew
+        ./gradlew testFdroidReleaseUnitTest -PNDK_VERSION="$NDK_VERSION" -PBUILD_NUMBER="${{ github.run_number }}"
+
+    # Release signing only (secrets verified above): the private
+    # NexVPN release keystore is decoded from Actions secrets.
     - name: Build APK
       env:
         RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
@@ -99,16 +140,31 @@ jobs:
         cd ${{ github.workspace }}/V2rayNG
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
-        if [ -n "$RELEASE_KEYSTORE_B64" ]; then
-          echo "$RELEASE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nexvpn-release.keystore"
-          export RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/nexvpn-release.keystore"
-          echo "SIGNING=release" >> $GITHUB_ENV
-          echo "Building RELEASE-signed APK"
-          ./gradlew assembleFdroidRelease -PNDK_VERSION="$NDK_VERSION" -PBUILD_NUMBER="${{ github.run_number }}"
-        else
-          echo "SIGNING=debug" >> $GITHUB_ENV
-          echo "::warning::RELEASE_KEYSTORE_B64 secret not set - building DEBUG-signed APK"
-          ./gradlew assembleFdroidDebug -PNDK_VERSION="$NDK_VERSION" -PBUILD_NUMBER="${{ github.run_number }}"
+        echo "$RELEASE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nexvpn-release.keystore"
+        export RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/nexvpn-release.keystore"
+        echo "Building RELEASE-signed APK"
+        ./gradlew assembleFdroidRelease -PNDK_VERSION="$NDK_VERSION" -PBUILD_NUMBER="${{ github.run_number }}"
+
+    # Verify every built APK carries the NexVPN release certificate
+    # (SHA-256 E9:05:88:81:EB:B9:0D:70:F4:B4:C4:06:29:7D:28:86:0B:14:
+    # CD:86:31:03:F1:80:98:D0:48:E7:E8:EB:6A:FF) before publishing.
+    - name: Verify signer certificate
+      run: |
+        EXPECTED="e9058881ebb90d70f4b4c406297d28860b14cd863103f18098d048e7e8eb6aff"
+        APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+        found=0
+        for APK in $(find ${{ github.workspace }}/V2rayNG/app/build/outputs/apk -name '*.apk'); do
+          found=1
+          DIGEST=$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n 1 | tr -d ': ' | tr 'A-F' 'a-f')
+          echo "$APK signer SHA-256: $DIGEST"
+          if [ "$DIGEST" != "$EXPECTED" ]; then
+            echo "::error::Signer certificate mismatch for $APK (got '$DIGEST') - refusing to publish."
+            exit 1
+          fi
+        done
+        if [ "$found" != "1" ]; then
+          echo "::error::No APKs found to verify."
+          exit 1
         fi
 
     - name: Upload APKs
@@ -122,14 +178,76 @@ jobs:
     - name: Publish release
       if: ${{ success() }}
       env:
-        GH_TOKEN: ${{ github.token }}
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         APK=$(find ${{ github.workspace }}/V2rayNG/app/build/outputs/apk -name 'NexVPN_*_arm64-v8a.apk' | head -n 1)
         if [ -z "$APK" ]; then echo "::error::NexVPN arm64 APK not found"; find ${{ github.workspace }}/V2rayNG/app/build/outputs/apk -name '*.apk'; exit 1; fi
         echo "Publishing $APK"
-        gh release create "debug-${{ github.run_number }}" "$APK" \
-          --repo "${{ github.repository }}" \
-          --target "${{ github.sha }}" \
-          --title "NexVPN build ${{ github.run_number }} ($SIGNING-signed)" \
-          --notes "NexVPN $SIGNING-signed APK (com.nexvpn.app) from branch sevennet-ui, commit ${{ github.sha }}." \
-          --prerelease
+        # Idempotent: a re-run after a partial publish re-uploads the
+        # asset instead of dying on "release already exists", so the
+        # latest-build.json step below can still heal.
+        if gh release view "debug-${{ github.run_number }}" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+          gh release upload "debug-${{ github.run_number }}" "$APK" \
+            --repo "${{ github.repository }}" --clobber
+        else
+          gh release create "debug-${{ github.run_number }}" "$APK" \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "NexVPN build ${{ github.run_number }} (release-signed)" \
+            --notes "NexVPN release-signed APK (com.nexvpn.app) from branch sevennet-ui, commit ${{ github.sha }}." \
+            --prerelease
+        fi
+
+    # Point the app update check at this build: latest-build.json on
+    # the configs branch (read by the app as a raw file, no GitHub API
+    # rate limit). Written only AFTER the release exists, via the
+    # authenticated Contents API (contents: write above); pushes to
+    # configs trigger no workflows.
+    - name: Update latest-build.json on configs branch
+      if: ${{ success() }}
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        BUILD_NUMBER: ${{ github.run_number }}
+        REPO: ${{ github.repository }}
+      run: |
+        APK=$(find ${{ github.workspace }}/V2rayNG/app/build/outputs/apk -name 'NexVPN_*_arm64-v8a.apk' | head -n 1)
+        APK_NAME=$(basename "$APK")
+        APK_SIZE=$(stat -c%s "$APK")
+        VERSION=$(echo "$APK_NAME" | sed -n 's/^NexVPN_\(.*\)_arm64-v8a\.apk$/\1/p')
+        python3 - "$APK_NAME" "$APK_SIZE" "$VERSION" <<'PYEOF'
+        import json, os, sys, datetime
+        apk_name, apk_size, version = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+        build = int(os.environ["BUILD_NUMBER"])
+        repo = os.environ["REPO"]
+        data = {
+            "build": build,
+            "version": version,
+            "tag": f"debug-{build}",
+            "apk_name": apk_name,
+            "download_url": f"https://github.com/{repo}/releases/download/debug-{build}/{apk_name}",
+            "size": apk_size,
+            "notes": f"NexVPN build {build} (release-signed).",
+            "published_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        with open(os.path.join(os.environ["RUNNER_TEMP"], "latest-build.json"), "w") as f:
+            json.dump(data, f, indent=2)
+            f.write("\n")
+        print(json.dumps(data))
+        PYEOF
+        CONTENT=$(base64 -w0 "$RUNNER_TEMP/latest-build.json")
+        for attempt in 1 2 3; do
+          SHA=$(gh api "repos/${{ github.repository }}/contents/latest-build.json?ref=configs" --jq .sha 2>/dev/null || true)
+          if [ -n "$SHA" ]; then
+            gh api -X PUT "repos/${{ github.repository }}/contents/latest-build.json" \
+              -f message="latest-build: NexVPN build ${{ github.run_number }}" \
+              -f branch=configs -f content="$CONTENT" -f sha="$SHA" && exit 0
+          else
+            gh api -X PUT "repos/${{ github.repository }}/contents/latest-build.json" \
+              -f message="latest-build: NexVPN build ${{ github.run_number }}" \
+              -f branch=configs -f content="$CONTENT" && exit 0
+          fi
+          echo "latest-build.json update attempt $attempt failed; retrying..."
+          sleep 10
+        done
+        echo "::error::Could not update latest-build.json on configs branch; release is published but the app update check still points at the previous build."
+        exit 1

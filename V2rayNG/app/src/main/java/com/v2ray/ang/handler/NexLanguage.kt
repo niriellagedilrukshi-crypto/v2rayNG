@@ -138,6 +138,7 @@ data class NexStrings(
     val configTryLater: String,
     val configListInvalid: String,
     val configsUpdated: String, // %d
+    val configsPartial: String, // %1$d imported, %2$d total, %3$d invalid
     val configUpdateFailed: String, // %s reason appended after
     val notifConfigTitle: String,
     val notifConfigBody: String, // %d
@@ -243,6 +244,7 @@ private val NexStringsEn = NexStrings(
     configTryLater = "Please try again in a little while.",
     configListInvalid = "The config list was not valid. Try again later.",
     configsUpdated = "Updated %d config(s).",
+    configsPartial = "%1\$d of %2\$d config(s) imported; %3\$d invalid line(s) were skipped.",
     configUpdateFailed = "Update failed. Existing configs were kept.",
     notifConfigTitle = "New config update",
     notifConfigBody = "Config v%d is available. Tap to update.",
@@ -347,6 +349,7 @@ private val NexStringsSi = NexStrings(
     configTryLater = "ටිකකින් ආයෙත් try කරන්න.",
     configListInvalid = "Config list එක හරි නැහැ. ටිකකින් ආයෙත් try කරන්න.",
     configsUpdated = "Config %dක් update වුණා.",
+    configsPartial = "Config %2\$dන් %1\$dක් import වුණා; වැරදි line %3\$dක් skip වුණා.",
     configUpdateFailed = "Update එක හරි ගියේ නැහැ. තිබුණු config එහෙමම තියෙනවා.",
     notifConfigTitle = "අලුත් config update එකක් තියෙනවා",
     notifConfigBody = "Config v%d එක දැන් තියෙනවා. Update කරන්න ඔබන්න.",

@@ -75,10 +75,17 @@ object AnnouncementManager {
 
     /**
      * Fetches the latest announcement. Blocking; call from IO dispatcher.
-     * Returns null on any failure or when no announcement is active.
-     * A successful fetch updates the offline cache; a fetch that finds
-     * the announcement cleared (id 0) clears the cache, while a failed
-     * fetch leaves the cache untouched for offline re-reading.
+     * Returns the active announcement, or the cached copy when the
+     * launch throttle is active or the fetch fails (so launch still
+     * pops up a cached unseen announcement instead of only lighting
+     * the bell); null only when there is nothing cached and no active
+     * announcement. A successful fetch updates the offline cache; a
+     * fetch that finds the announcement cleared (id 0) clears the
+     * cache, while a failed fetch leaves the cache untouched.
+     *
+     * The throttle is stamped only on a successful fetch+parse: a
+     * failed attempt must not suppress the next launch/worker check
+     * for 25 minutes.
      *
      * @param force true to ignore the launch throttle (manual Config
      * Update, drawer item, background worker).
@@ -87,10 +94,11 @@ object AnnouncementManager {
         val now = System.currentTimeMillis()
         if (!force) {
             val lastCheck = MmkvManager.decodeSettingsLong(KEY_LAST_CHECK, 0L)
-            if (lastCheck > 0L && now - lastCheck < CHECK_INTERVAL_MS) return null
+            if (lastCheck > 0L && now - lastCheck < CHECK_INTERVAL_MS) {
+                return cachedAnnouncement()
+            }
         }
-        MmkvManager.encodeSettings(KEY_LAST_CHECK, now)
-        val text = fetchText() ?: return null
+        val text = fetchText() ?: return cachedAnnouncement()
         return try {
             val json = JSONObject(text)
             val announcement = Announcement(
@@ -99,6 +107,9 @@ object AnnouncementManager {
                 message = json.optString("message", "").trim(),
                 updatedAt = json.optString("updated_at", "").trim(),
             )
+            // Fetch+parse succeeded (active or cleared): only now
+            // stamp the throttle.
+            MmkvManager.encodeSettings(KEY_LAST_CHECK, now)
             if (announcement.id <= 0L || announcement.message.isBlank()) {
                 clearCached()
                 null
@@ -108,7 +119,7 @@ object AnnouncementManager {
             }
         } catch (e: Exception) {
             LogUtil.w(AppConfig.TAG, "Announcement parse failed: ${e.message}")
-            null
+            cachedAnnouncement()
         }
     }
 
@@ -180,15 +191,18 @@ object AnnouncementManager {
     }
 
     private fun fetchText(): String? {
+        // Cache-buster: raw.githubusercontent.com is CDN-cached for a
+        // few minutes, which delayed fresh announcements.
+        val url = ANNOUNCEMENT_URL + "?t=" + System.currentTimeMillis()
         val attempts = listOf(
             UrlContentRequest(
-                url = ANNOUNCEMENT_URL,
+                url = url,
                 timeout = 8000,
                 httpPort = SettingsManager.getHttpPort(),
                 proxyUsername = SettingsManager.getSocksUsername(),
                 proxyPassword = SettingsManager.getSocksPassword()
             ),
-            UrlContentRequest(url = ANNOUNCEMENT_URL, timeout = 15000)
+            UrlContentRequest(url = url, timeout = 15000)
         )
         for (request in attempts) {
             try {

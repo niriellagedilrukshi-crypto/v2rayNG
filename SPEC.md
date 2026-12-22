@@ -374,3 +374,43 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 - **Notification speed**: core traffic stats are always on in the
   generated config (normal and custom profiles), so speed always
   shows; the hidden toggle no longer gates it.
+
+## Notification/update audit fixes (2026-12-22, Phase 2B)
+- **Background worker**: unique periodic work now uses KEEP, so opening
+  the app never resets the initial delay/next run (UPDATE restarted the
+  30-minute clock on every open and frequent opens could starve it).
+  Announcement, config and app checks each have their own try/catch, so
+  one failure no longer skips the checks behind it. The worker forces a
+  fresh app-update check each run.
+- **App update check off the GitHub API**: the app reads
+  `latest-build.json` on the `configs` branch as a raw file
+  (`{build, version, tag, apk_name, download_url, size, notes,
+  published_at}`; seeded with build 44). No unauthenticated API rate
+  limit. The CI workflow rewrites it after every successful release
+  publish via the authenticated Contents API (`contents: write`), so it
+  stays correct each build with no manual step; pushes to `configs`
+  trigger no workflows. Download URL is validated (this repo's release
+  download path, `.apk`) and the in-app download is unchanged. Launch
+  throttle 60 -> 25 minutes; failure backoff 15 min doubling to a
+  2-hour cap for automatic checks; manual Check for update always
+  fetches fresh (cache-buster) and ignores throttle/backoff.
+- **Signing fail-safe** (supersedes the debug fallback above): the
+  workflow fails before building if any of the four release-signing
+  secrets is missing, builds release-only, and verifies every APK's
+  signer cert SHA-256 is
+  E9:05:88:81:EB:B9:0D:70:F4:B4:C4:06:29:7D:28:86:0B:14:CD:86:31:03:F1:80:98:D0:48:E7:E8:EB:6A:FF
+  before upload/publish. Publish is idempotent on re-run.
+- **Announcements**: launch shows a cached unseen announcement as the
+  popup (not just the bell) when throttled/offline; the 25-minute
+  throttle is stamped only after a successful fetch+parse, so failures
+  do not suppress the next check. Fetches use a cache-buster.
+- **Config validation**: Config Update reports imported vs total
+  candidate lines when some are invalid (localized Sinhala/English,
+  e.g. "2 of 3 config(s) imported; 1 invalid line(s) were skipped"),
+  including the all-invalid failure case; invalid lines are no longer
+  silently dropped. Manual Config Update uses a cache-buster for the
+  raw CDN; automatic checks stay cacheable. Launch/manual throttles
+  stamp only after a successful fetch.
+- **Workflow**: docs/SPEC-only pushes (`**.md`, `docs/**`) do not build;
+  concurrency group per ref with `cancel-in-progress: false` (never
+  cancel mid-publish); `testFdroidReleaseUnitTest` gates the publish.
