@@ -127,7 +127,7 @@ jobs:
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
         set +e
-        ./gradlew testFdroidReleaseUnitTest -PNDK_VERSION="$NDK_VERSION" -PBUILD_NUMBER="${{ github.run_number }}" 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
+        ./gradlew :app:testFdroidDebugUnitTest -PNDK_VERSION="$NDK_VERSION" -PBUILD_NUMBER="${{ github.run_number }}" 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
         CODE=${PIPESTATUS[0]}
         if [ "$CODE" != "0" ]; then
           # Surface the failing tests/compile errors as annotations so

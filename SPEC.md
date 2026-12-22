@@ -413,4 +413,4 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   stamp only after a successful fetch.
 - **Workflow**: docs/SPEC-only pushes (`**.md`, `docs/**`) do not build;
   concurrency group per ref with `cancel-in-progress: false` (never
-  cancel mid-publish); `testFdroidReleaseUnitTest` gates the publish.
+  cancel mid-publish); `:app:testFdroidDebugUnitTest` gates the publish.
