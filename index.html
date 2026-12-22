@@ -29,7 +29,7 @@
   .cfg .meta{color:var(--muted);font-size:12.5px;margin-top:3px;word-break:break-all}
   .cfg .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
   .badge{display:inline-block;background:rgba(0,194,168,.18);color:var(--teal2);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700}
-  .msg{border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:14px;display:none}
+  .msg{border-radius:14px;padding:12px 14px;margin-bottom:14px;font-size:14px;display:none;white-space:pre-line;word-break:break-word}
   .msg.ok{display:block;background:rgba(0,194,168,.15);border:1px solid var(--line)}
   .msg.err{display:block;background:rgba(255,90,90,.13);border:1px solid rgba(255,90,90,.55)}
   .msg.warn{display:block;background:rgba(255,179,0,.13);border:1px solid rgba(255,179,0,.55)}
@@ -94,9 +94,9 @@
 
     <div class="card">
       <div style="font-weight:800;font-size:16px">අලුත් config එකක් දාන්න · Add config</div>
-      <label for="newLink">Config link එක (vless://, vmess://, trojan://, ss:// …)</label>
+      <label for="newLink">Config link එක/ටික — එක line එකට එකක් (vless://, vmess://, trojan://, ss://, socks://, wireguard://, hysteria2:// …) · One config link per line</label>
       <textarea id="newLink" placeholder="vless://...#My-Config"></textarea>
-      <label for="newName">නම · Name (app එකේ පේන නම)</label>
+      <label for="newName">නම · Name (app එකේ පේන නම; config එකක් විතරක් දානකොට · single config only)</label>
       <input id="newName" type="text" placeholder="Dialog - Zoom 724">
       <div class="row" style="margin-top:14px">
         <button id="addBtn">+ එකතු කරන්න · Add</button>
@@ -136,7 +136,8 @@ const API = "https://api.github.com/repos/" + OWNER + "/" + REPO + "/contents/" 
 const TOKEN_KEY = "nexvpn_dashboard_token";
 const ANN_PATH = "announcement.json";
 const ANN_API = "https://api.github.com/repos/" + OWNER + "/" + REPO + "/contents/" + ANN_PATH;
-let annId = 0, annSha = null;
+const ANN_COMMITS_API = "https://api.github.com/repos/" + OWNER + "/" + REPO + "/commits?sha=" + BRANCH + "&path=" + ANN_PATH + "&per_page=30";
+let annId = 0, annSha = null, annActive = false, annMessagePresent = false;
 let token = localStorage.getItem(TOKEN_KEY) || "";
 let configs = [];        // array of raw link strings (local working copy)
 let version = 0;         // version currently on GitHub
@@ -188,8 +189,124 @@ function setName(link, name){
   const base = i < 0 ? link : link.slice(0, i);
   return base + "#" + encodeURIComponent(name.trim());
 }
-function looksLikeConfig(s){
-  return /^[a-z][a-z0-9+.-]*:\/\/.+/i.test(s) && s.length > 20 && !/\s/.test(s);
+// Schemes the app's batch importer actually parses (AngConfigManager
+// configFmtParsers, plus v2rayn:// lines). Anything else (http://, tuic://,
+// hysteria:// v1, ...) is silently dropped by the app on import, so the
+// dashboard blocks it here instead of publishing a line users never receive.
+const SUPPORTED_SCHEMES = ["vless","vmess","trojan","ss","socks","socks4","socks5","wireguard","hysteria2","hy2","masque","v2rayn"];
+function normalizeScheme(link){
+  // App scheme matching is case-sensitive. Lowercase only the scheme;
+  // payloads (base64, keys, names) keep their original case.
+  return link.replace(/^([a-z][a-z0-9+.-]*):\/\//i, (m, s) => s.toLowerCase() + "://");
+}
+function decodeBase64Loose(s){
+  let t = String(s).trim().replace(/-/g, "+").replace(/_/g, "/");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(t)) return null;
+  while (t.length % 4) t += "=";
+  try { return b64decodeUtf8(t); } catch(e){ return null; }
+}
+function validPort(p){ const n = Number(p); return Number.isInteger(n) && n >= 1 && n <= 65535; }
+function configError(reason){ return {ok:false, reason}; }
+
+function validateVmess(link, rest){
+  if (rest.includes("@")) {
+    // Standard URI form. The app only routes vmess there when both ? and &
+    // are present; without them it base64-decodes the line and drops it.
+    if (!(link.includes("?") && link.includes("&"))) {
+      return configError("vmess URI link needs ?…&… parameters — the app drops it otherwise");
+    }
+    let u; try { u = new URL(link); } catch(e){ return configError("cannot be parsed as a URL (check host/port)"); }
+    if (!u.hostname) return configError("missing server host");
+    if (!u.port || !validPort(u.port)) return configError("missing/invalid server port");
+    if (!u.username) return configError("missing user id before @");
+    return {ok:true, scheme:"vmess"};
+  }
+  // Classic form: vmess://base64(JSON). A #name fragment (dashboard rename)
+  // is not part of the payload.
+  const decoded = decodeBase64Loose(rest.split("#")[0]);
+  if (!decoded) return configError("vmess payload is not valid base64");
+  let data; try { data = JSON.parse(decoded); } catch(e){ return configError("vmess payload does not decode to JSON"); }
+  if (!data || typeof data !== "object") return configError("vmess payload does not decode to JSON");
+  for (const field of ["add", "id", "net"]) {
+    if (!String(data[field] || "").trim()) return configError("vmess JSON is missing '" + field + "'");
+  }
+  if (!validPort(data.port)) return configError("vmess JSON is missing/invalid 'port'");
+  return {ok:true, scheme:"vmess"};
+}
+function validateV2rayn(rest){
+  const decoded = decodeBase64Loose(rest.split("#")[0].split("/").pop() || "");
+  if (!decoded) return configError("v2rayn payload is not valid base64");
+  let data; try { data = JSON.parse(decoded); } catch(e){ return configError("v2rayn payload does not decode to JSON"); }
+  // ConfigTypes the app can represent (V2rayNShareItem); others are skipped.
+  if (!data || ![1,2,3,4,5,6,7,9,10,101,102].includes(Number(data.ConfigType))) {
+    return configError("v2rayn ConfigType is missing or not supported by the app");
+  }
+  return {ok:true, scheme:"v2rayn"};
+}
+function validateShadowsocks(link, rest){
+  let u = null; try { u = new URL(link); } catch(e){}
+  if (u && u.hostname && u.port && u.username) {
+    // SIP002: ss://method:password@host:port or ss://base64(method:password)@host:port
+    if (!validPort(u.port)) return configError("invalid server port");
+    if (u.password) return {ok:true, scheme:"ss"};
+    let user = u.username;
+    try { user = decodeURIComponent(user); } catch(e){}
+    if (user.includes(":") && user.split(":")[0]) return {ok:true, scheme:"ss"};
+    const decoded = decodeBase64Loose(user);
+    if (decoded && decoded.includes(":") && decoded.split(":")[0]) return {ok:true, scheme:"ss"};
+    return configError("ss user info must be method:password (plain or base64)");
+  }
+  // Legacy form: ss://base64(method:password@host:port)#name
+  const decoded = decodeBase64Loose(rest.split("#")[0].split("?")[0]);
+  const m = decoded && decoded.match(/^(.+?):(.*)@(.+?):(\d+)\/?$/);
+  if (m && validPort(m[4])) return {ok:true, scheme:"ss"};
+  return configError("ss link must be ss://method:password@host:port or the legacy base64 form");
+}
+function validateConfigLink(raw){
+  const link = String(raw || "").trim();
+  if (!link) return configError("empty line");
+  if (/\s/.test(link)) return configError("contains spaces — a config link must be one line with no spaces (encode the name after #)");
+  const m = link.match(/^([a-z][a-z0-9+.-]*):\/\/(.+)$/i);
+  if (!m) return configError("not a config link (expected scheme://…)");
+  const scheme = m[1].toLowerCase(), rest = m[2];
+  if (!SUPPORTED_SCHEMES.includes(scheme)) {
+    return configError("scheme " + scheme + ":// is not supported by the app and would be dropped on import (supported: " + SUPPORTED_SCHEMES.join(", ") + ")");
+  }
+  if (scheme === "vmess") return validateVmess(link, rest);
+  if (scheme === "v2rayn") return validateV2rayn(rest);
+  if (scheme === "ss") return validateShadowsocks(link, rest);
+  let u;
+  try { u = new URL(link); } catch(e){ return configError("cannot be parsed as a URL (check host/port)"); }
+  if (!u.hostname) return configError("missing server host");
+  const portOptional = scheme === "hysteria2" || scheme === "hy2"; // app defaults the port
+  if (!u.port && !portOptional) return configError("missing server port");
+  if (u.port && !validPort(u.port)) return configError("invalid server port");
+  if (!u.username && !scheme.startsWith("socks")) return configError("missing user id / password before @");
+  if ((scheme === "vless" || scheme === "wireguard" || scheme === "masque") && !u.search) {
+    return configError("missing ?… parameters — the app drops " + scheme + " links without them");
+  }
+  if ((scheme === "wireguard" || scheme === "masque") && !u.searchParams.get("publickey")) {
+    return configError("missing publickey= parameter");
+  }
+  if (scheme === "masque") {
+    const alpn = u.searchParams.get("alpn");
+    if (alpn && alpn !== "h2" && alpn !== "h3") return configError("alpn must be h2 or h3");
+  }
+  return {ok:true, scheme};
+}
+// Problems in the publish list, with configs.txt line numbers
+// (line 1 is the version header, so config #1 is line 2).
+function validateConfigList(links){
+  const problems = [], seen = new Map();
+  links.forEach((link, idx) => {
+    const line = idx + 2;
+    const v = validateConfigLink(link);
+    if (!v.ok) problems.push({line, index:idx, reason:v.reason});
+    if (seen.has(link)) {
+      problems.push({line, index:idx, reason:"duplicate of line " + seen.get(link) + " — the app keeps only one copy"});
+    } else seen.set(link, line);
+  });
+  return problems;
 }
 
 async function api(method, url, body){
@@ -232,12 +349,22 @@ function render(){
   $("dirtyLabel").textContent = dirty ? "Publish නොකරපු වෙනස්කම් තියෙනවා · Unpublished changes" : "වෙනස්කම් නැහැ · No changes";
   $("publishBtn").disabled = !dirty;
   const list = $("list"); list.innerHTML = "";
+  const seenLinks = new Map();
   configs.forEach((link, idx) => {
     const div = document.createElement("div"); div.className = "cfg";
     const ic = document.createElement("div"); ic.className = "ic"; ic.textContent = "🌐";
     const body = document.createElement("div"); body.className = "grow";
     const nm = document.createElement("div"); nm.className = "name"; nm.textContent = linkName(link);
     const meta = document.createElement("div"); meta.className = "meta"; meta.textContent = linkMeta(link);
+    const check = validateConfigLink(link);
+    let warn = null;
+    if (!check.ok || seenLinks.has(link)) {
+      warn = document.createElement("div");
+      warn.className = "meta"; warn.style.color = "var(--amber)"; warn.style.fontWeight = "700";
+      warn.textContent = "⚠ Publish කරන්න බැහැ · Cannot publish: " +
+        (!check.ok ? check.reason : "duplicate of config #" + seenLinks.get(link));
+    }
+    if (!seenLinks.has(link)) seenLinks.set(link, idx + 1);
     const acts = document.createElement("div"); acts.className = "acts";
     const mk = (label, cls, fn) => { const b = document.createElement("button"); b.className = cls + " small"; b.textContent = label; b.onclick = fn; return b; };
     acts.append(
@@ -246,7 +373,7 @@ function render(){
       mk("නම මාරු කරන්න · Rename", "ghost", () => rename(idx)),
       mk("අයින් කරන්න · Delete", "danger", () => del(idx))
     );
-    body.append(nm, meta, acts);
+    body.append(nm, meta, ...(warn ? [warn] : []), acts);
     div.append(ic, body);
     list.append(div);
   });
@@ -270,22 +397,56 @@ function del(idx){
 }
 
 $("addBtn").onclick = () => {
-  let link = $("newLink").value.trim();
+  // One config per line. Every non-empty line is validated; if any line is
+  // invalid or a duplicate, nothing is added and the bad lines are listed
+  // by number instead of being silently dropped.
   const name = $("newName").value.trim();
-  if (!looksLikeConfig(link)) {
-    showMsg("මේක config link එකක් වගේ පේන්නේ නැහැ. vless:// වගේ එකක් paste කරන්න. (That does not look like a config link.)", "err");
+  const entries = $("newLink").value.split(/\r?\n/)
+    .map((text, i) => ({line:i + 1, link:normalizeScheme(text.trim())}))
+    .filter(e => e.link);
+  if (!entries.length) {
+    showMsg("Config link එකක් paste කරන්න. (Paste a config link first.)", "err");
     return;
   }
-  if (name) link = setName(link, name);
-  if (configs.includes(link)) { showMsg("මේ config එක දැනටමත් තියෙනවා. (Already in the list.)", "warn"); return; }
-  configs.push(link);
+  if (name && entries.length > 1) {
+    showMsg("නමක් දාන්න පුළුවන් config එකක් විතරක් දානකොටයි. නම අයින් කරන්න, නැත්තන් එකින් එක දාන්න. (A name can only be set when adding a single config — clear the name or add them one by one.)", "err");
+    return;
+  }
+  if (name) entries[0].link = setName(entries[0].link, name);
+  const problems = [], seen = new Map();
+  for (const e of entries) {
+    const v = validateConfigLink(e.link);
+    if (!v.ok) problems.push({line:e.line, reason:v.reason});
+    if (configs.includes(e.link)) problems.push({line:e.line, reason:"already in the list"});
+    else if (seen.has(e.link)) problems.push({line:e.line, reason:"duplicate of line " + seen.get(e.link) + " in this paste"});
+    else seen.set(e.link, e.line);
+  }
+  if (problems.length) {
+    showMsg("එකතු කළේ නැහැ — මේ line හරි නැහැ. හදලා ආපහු try කරන්න.\nNothing added — fix these lines and try again:\n" +
+      problems.map(p => "• Line " + p.line + ": " + p.reason).join("\n"), "err");
+    return;
+  }
+  for (const e of entries) configs.push(e.link);
   $("newLink").value = ""; $("newName").value = "";
   dirty = true; clearMsg(); render();
-  showMsg("එකතු කළා. Publish කළාම user ලට යනවා. (Added — tap Publish to send it to users.)", "ok");
+  showMsg("Config " + entries.length + "ක් එකතු කළා. Publish කළාම user ලට යනවා. (Added " + entries.length + " config(s) — tap Publish to send to users.)", "ok");
 };
 
 $("publishBtn").onclick = async () => {
   if (!dirty) return;
+  configs = configs.map(normalizeScheme);
+  if (!configs.length) {
+    render();
+    showMsg("Config එකක්වත් නැතුව publish කරන්න බැහැ — හිස් list එකක් user ලට යවන්නේ නැහැ. අඩුම එක config එකක් දාන්න.\nCannot publish an empty config list — add at least one config first.", "err");
+    return;
+  }
+  const problems = validateConfigList(configs);
+  if (problems.length) {
+    render();
+    showMsg("Publish කළේ නැහැ — මේ line හරි නැහැ, app එකේ ඒවා අයින් වෙලා යනවා. හදලා/අයින් කරලා ආපහු publish කරන්න.\nNot published — these lines are invalid and would be dropped by the app. Fix or delete them, then publish again:\n" +
+      problems.map(p => "• Line " + p.line + " (config #" + (p.index + 1) + "): " + p.reason).join("\n"), "err");
+    return;
+  }
   const newVersion = version + 1;
   if (!confirm("Config v" + newVersion + " විදිහට publish කරන්නද? User ලා Config Update ඔබපු ගමන් මේ ටික එනවා.\nPublish as config v" + newVersion + "?")) return;
   $("publishBtn").disabled = true;
@@ -303,8 +464,8 @@ $("publishBtn").onclick = async () => {
     $("lastResult").textContent = "අන්තිම publish එක: v" + version + " · " + when;
     showMsg("Publish වුණා! Config v" + version + " දැන් live. (Published — config v" + version + " is live.)", "ok");
   } else if (r.status === 409 || r.status === 422) {
-    showMsg("Config file එක වෙන තැනකින් වෙනස් වෙලා. අලුත්ම එක load කරනවා — වෙනස්කම් ආපහු කරන්න වෙයි. (File changed elsewhere; reloading latest.)", "warn");
     await load();
+    showMsg("Config file එක වෙන තැනකින් වෙනස් වෙලා. අලුත්ම එක load කළා — වෙනස්කම් ආපහු කරන්න වෙයි. (File changed elsewhere; latest reloaded.)", "warn");
   } else {
     $("publishBtn").disabled = false;
     showMsg("Publish වුණේ නැහැ (HTTP " + r.status + "). Token එකේ Contents: Read and write තියෙනවද බලලා ආපහු try කරන්න.", "err");
@@ -321,25 +482,67 @@ $("logoutBtn").onclick = () => {
   $("loginCard").classList.remove("hidden"); $("tokenInput").value = "";
   showMsg("Token එක මේ browser එකෙන් අයින් කළා. (Token removed from this browser.)", "ok");
 };
+function renderAnnCurrent(updatedAt){
+  const el = $("annCurrent");
+  if (annActive) {
+    el.textContent = "දැනට තියෙන නිවේදනය · Current announcement #" + annId +
+      (updatedAt ? " · " + updatedAt : "");
+  } else if (annId > 0) {
+    // Cleared state keeps the id, so the next publish is annId + 1 and users
+    // who saw announcement #annId still get it (app shows id > last-seen).
+    el.textContent = "දැනට නිවේදනයක් නැහැ · No announcement right now (last #" + annId +
+      " cleared; next publish will be #" + (annId + 1) + ").";
+  } else {
+    el.textContent = "දැනට නිවේදනයක් නැහැ · No announcement right now.";
+  }
+}
 async function loadAnnouncement(){
   try {
     const r = await api("GET", ANN_API + "?ref=" + BRANCH);
     if (r.status === 200 && r.data && r.data.content) {
       const data = JSON.parse(b64decodeUtf8(r.data.content));
-      annId = data.id || 0; annSha = r.data.sha;
-      if (annId > 0 && data.message) {
+      const rawId = Number(data.id);
+      annId = Number.isFinite(rawId) && rawId > 0 ? Math.floor(rawId) : 0;
+      annSha = r.data.sha;
+      annMessagePresent = !!String(data.message || "").trim();
+      annActive = annId > 0 && annMessagePresent;
+      if (annActive) {
         $("annTitle").value = data.title || "";
         $("annMessage").value = data.message || "";
-        $("annCurrent").textContent = "දැනට තියෙන නිවේදනය · Current announcement #" + annId +
-          (data.updated_at ? " · " + data.updated_at : "");
+        renderAnnCurrent(data.updated_at || "");
       } else {
-        $("annCurrent").textContent = "දැනට නිවේදනයක් නැහැ · No announcement right now.";
+        renderAnnCurrent();
       }
     } else if (r.status === 404) {
-      annId = 0; annSha = null;
-      $("annCurrent").textContent = "දැනට නිවේදනයක් නැහැ · No announcement right now.";
+      annId = 0; annSha = null; annActive = false; annMessagePresent = false;
+      renderAnnCurrent();
     }
-  } catch(e) { /* announcement load failure must not break config dashboard */ }
+  } catch(e) {
+    // Announcement load failure must not break the config dashboard.
+    $("annCurrent").textContent = "නිවේදනය load වුණේ නැහැ · Announcement could not be loaded.";
+  }
+}
+// Legacy state: announcement.json exists but id is 0 (the old Clear reset it,
+// or it is the pre-first-publish placeholder). The highest id ever published
+// is recovered from the file's git history so the next announcement is not
+// reissued with an id users have already seen. Returns null if the history
+// cannot be read.
+async function recoverLegacyAnnId(){
+  try {
+    const r = await api("GET", ANN_COMMITS_API);
+    if (r.status !== 200 || !Array.isArray(r.data)) return null;
+    let max = 0;
+    for (const c of r.data) {
+      if (!c || !c.sha) continue;
+      const fr = await api("GET", ANN_API + "?ref=" + encodeURIComponent(c.sha));
+      if (fr.status !== 200 || !fr.data || !fr.data.content) return null;
+      try {
+        const id = Number(JSON.parse(b64decodeUtf8(fr.data.content)).id);
+        if (Number.isFinite(id) && id > max) max = Math.floor(id);
+      } catch(e){ /* malformed old version: ignore it */ }
+    }
+    return max;
+  } catch(e){ return null; }
 }
 async function writeAnnouncement(data, commitMessage){
   const body = {
@@ -365,24 +568,50 @@ $("annPublishBtn").onclick = async () => {
   const title = $("annTitle").value.trim();
   const message = $("annMessage").value.trim();
   if (!message) { showMsg("නිවේදනය ලියන්න. (Write the announcement message first.)", "err"); return; }
-  if (!confirm("මේ නිවේදනය user ලට යවන්නද?\nSend this announcement to app users?")) return;
   $("annPublishBtn").disabled = true;
-  const data = {id: annId + 1, title: title, message: message, updated_at: new Date().toISOString()};
-  if (await writeAnnouncement(data, "Publish announcement #" + data.id + " via dashboard")) {
-    annId = data.id;
-    $("annCurrent").textContent = "දැනට තියෙන නිවේදනය · Current announcement #" + annId + " · " + data.updated_at;
-    showMsg("නිවේදනය publish වුණා! User ලා app එක open කරද්දි පේනවා. (Announcement published.)", "ok");
+  try {
+    let baseId = annId;
+    if (baseId === 0 && annSha) {
+      // Legacy cleared/placeholder state: recover the highest id ever used
+      // before assigning the next one (see recoverLegacyAnnId).
+      const recovered = await recoverLegacyAnnId();
+      if (recovered === null) {
+        if (!confirm("කලින් නිවේදන අංක check කරන්න බැරි වුණා. #1 විදිහට publish කළොත්, කලින් නිවේදනයක් දැක්ක user ලට මේක නොපෙනෙන්න පුළුවන්. එහෙම publish කරන්නද?\nCould not check previous announcement numbers. Publishing as #1 may not reach users who saw an earlier announcement. Publish anyway?")) return;
+      } else {
+        baseId = recovered;
+      }
+    }
+    const data = {id: baseId + 1, title: title, message: message, updated_at: new Date().toISOString()};
+    if (!confirm("මේ නිවේදනය (#" + data.id + ") user ලට යවන්නද?\nSend this announcement (#" + data.id + ") to app users?")) return;
+    if (await writeAnnouncement(data, "Publish announcement #" + data.id + " via dashboard")) {
+      annId = data.id; annActive = true; annMessagePresent = true;
+      renderAnnCurrent(data.updated_at);
+      showMsg("නිවේදනය #" + annId + " publish වුණා! User ලා app එක open කරද්දි පේනවා. (Announcement #" + annId + " published.)", "ok");
+    }
+  } finally {
+    $("annPublishBtn").disabled = false;
   }
-  $("annPublishBtn").disabled = false;
 };
 $("annClearBtn").onclick = async () => {
+  if (!annMessagePresent) {
+    showMsg("දැනට නිවේදනයක් නැහැ, අයින් කරන්න දෙයක් නැහැ." +
+      (annId > 0 ? " ඊළඟ නිවේදනය #" + (annId + 1) + " විදිහට යනවා." : "") +
+      " (No announcement to clear.)", "warn");
+    return;
+  }
   if (!confirm("නිවේදනය අයින් කරන්නද?\nClear the announcement?")) return;
   $("annClearBtn").disabled = true;
-  const data = {id: 0, title: "", message: "", updated_at: new Date().toISOString()};
+  // Keep the current id — never reset it to 0. The app treats a blank message
+  // as inactive, and the next publish increments from this id, so users who
+  // saw this announcement still get the next one.
+  const data = {id: annId, title: "", message: "", updated_at: new Date().toISOString()};
   if (await writeAnnouncement(data, "Clear announcement via dashboard")) {
-    annId = 0; $("annTitle").value = ""; $("annMessage").value = "";
-    $("annCurrent").textContent = "දැනට නිවේදනයක් නැහැ · No announcement right now.";
-    showMsg("නිවේදනය අයින් කළා. (Announcement cleared.)", "ok");
+    annActive = false; annMessagePresent = false;
+    $("annTitle").value = ""; $("annMessage").value = "";
+    renderAnnCurrent();
+    showMsg("නිවේදනය අයින් කළා." +
+      (annId > 0 ? " ඊළඟ නිවේදනය #" + (annId + 1) + " විදිහට යනවා, මේක දැක්ක අයටත් පේනවා." : "") +
+      " (Announcement cleared.)", "ok");
   }
   $("annClearBtn").disabled = false;
 };
