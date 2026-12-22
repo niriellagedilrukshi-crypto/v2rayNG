@@ -138,7 +138,9 @@ jobs:
             tail -n 80 "$RUNNER_TEMP/unit-tests.log"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "::error::Unit tests failed - see step summary for log tail"
+          EXCERPT=$(grep -A 25 "What went wrong" "$RUNNER_TEMP/unit-tests.log" | head -n 30)
+          if [ -z "$EXCERPT" ]; then EXCERPT=$(tail -n 30 "$RUNNER_TEMP/unit-tests.log"); fi
+          echo "::error::$(echo "$EXCERPT" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           exit "$CODE"
         fi
 
