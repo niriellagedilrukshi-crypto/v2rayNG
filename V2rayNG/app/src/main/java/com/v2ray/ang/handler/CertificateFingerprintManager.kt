@@ -43,6 +43,29 @@ object CertificateFingerprintManager {
         return true
     }
 
+    /** True when a certificate fingerprint can be fetched for [profile],
+     * whether or not one is already pinned. */
+    fun canFetchPin(profile: ProfileItem): Boolean =
+        isFetchable(profile) && !profile.server.isNullOrBlank()
+
+    /**
+     * Re-fetch the server certificate fingerprint and update the pin if
+     * the certificate has changed (e.g. the server renewed it, which
+     * otherwise leaves the tunnel connected with no traffic). Blocking
+     * (network I/O) — call off the main thread. Returns true only when
+     * the pin actually changed; a failed fetch or an unchanged
+     * certificate leaves the profile as it was. Same trust-on-first-use
+     * model as [ensurePinned].
+     */
+    fun refreshPinIfChanged(profile: ProfileItem): Boolean {
+        if (!canFetchPin(profile)) return false
+        val sha256 = fetchForManualFill(profile)?.takeIf { it.isNotBlank() } ?: return false
+        if (sha256.equals(profile.pinnedCA256?.trim(), ignoreCase = true)) return false
+        profile.pinnedCA256 = sha256
+        LogUtil.i(AppConfig.TAG, "Updated changed certificate fingerprint for ${profile.remarks}")
+        return true
+    }
+
     fun fetchForManualFill(profile: ProfileItem): String? {
         val request = buildRequest(profile) ?: return null
         // alpn can be "h2,http/1.1" so need to split by parts

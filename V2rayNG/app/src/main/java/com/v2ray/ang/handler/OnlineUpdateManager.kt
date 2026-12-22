@@ -57,7 +57,25 @@ object OnlineUpdateManager {
         val changed: Boolean,
         val count: Int,
         val message: String,
+        /** The config the core was running got replaced; caller should
+         * reconnect so traffic and UI agree on the new config. */
+        val replacedRunningConfig: Boolean = false,
     )
+
+    /**
+     * Clear Data: forget every online-update key so the next app open
+     * behaves like a first install and auto-fetches configs again
+     * (a leftover last-check/version would suppress that fetch).
+     */
+    fun clearState() {
+        MmkvManager.removeSettingsKeys(
+            listOf(
+                KEY_ONLINE_GUIDS, KEY_CONFIG_VERSION, KEY_LAST_TIME,
+                KEY_LAST_CHECK, KEY_CONTENT_HASH, KEY_PENDING_VERSION,
+                KEY_SNOOZE_VERSION, KEY_SNOOZE_UNTIL, KEY_NOTIFIED_VERSION,
+            )
+        )
+    }
 
     private val versionMarker = Regex(
         """(?im)^#\s*(?:nexvpn\s+)?config\s+version\s*:\s*(\S+)"""
@@ -187,6 +205,21 @@ object OnlineUpdateManager {
         val previousOnline = MmkvManager.decodeSettingsStringSet(KEY_ONLINE_GUIDS)
             ?.toSet() ?: emptySet()
         val selectedBefore = MmkvManager.getSelectServer()
+        // Running config GUID is persisted by CoreServiceManager; read
+        // it from MMKV so this also works from a background process.
+        val runningGuid = MmkvManager.decodeSettingsString("nexvpn_running_guid")
+            ?.takeIf { it.isNotBlank() }
+        // Certificate pins of the configs being replaced, keyed by
+        // server identity, so a re-imported config keeps its pin
+        // instead of needing a fresh trust-on-first-use fetch.
+        // Captured before the stale configs are removed below.
+        val replacedProfileBefore = (runningGuid?.takeIf { it in previousOnline }
+            ?: selectedBefore?.takeIf { it in previousOnline })
+            ?.let { MmkvManager.decodeServerConfig(it) }
+        val pinsByIdentity = previousOnline
+            .mapNotNull { MmkvManager.decodeServerConfig(it) }
+            .filter { !it.pinnedCA256.isNullOrBlank() }
+            .associate { pinIdentity(it) to it.pinnedCA256 }
 
         // Append the new configs first; nothing is removed until the import
         // has succeeded, so a bad file can never wipe existing configs.
@@ -201,6 +234,19 @@ object OnlineUpdateManager {
             return failure(NexLanguage.strings.configListInvalid)
         }
 
+        // Carry certificate pins across the re-import.
+        if (pinsByIdentity.isNotEmpty()) {
+            newGuids.forEach { guid ->
+                val profile = MmkvManager.decodeServerConfig(guid) ?: return@forEach
+                if (profile.pinnedCA256.isNullOrBlank()) {
+                    pinsByIdentity[pinIdentity(profile)]?.let { pin ->
+                        profile.pinnedCA256 = pin
+                        MmkvManager.encodeServerConfig(guid, profile)
+                    }
+                }
+            }
+        }
+
         // Remove exactly the configs the previous online update added.
         val stale = previousOnline.filter { it !in newGuids }
         if (stale.isNotEmpty()) {
@@ -210,11 +256,23 @@ object OnlineUpdateManager {
         // Keep the selection sensible: if the selected config was one of the
         // replaced online configs (or there is no valid selection), select
         // the first new online config. A user-imported selection is kept.
+        val replacedRunning = runningGuid != null && runningGuid in previousOnline
         val selectionGone = selectedBefore.isNullOrBlank() ||
             selectedBefore in previousOnline ||
             MmkvManager.decodeServerConfig(selectedBefore) == null
-        if (selectionGone) {
-            MmkvManager.setSelectServer(newGuids.first())
+        if (replacedRunning || selectionGone) {
+            // Select the replacement for the running/selected config
+            // (same server identity) when there is one, else the first
+            // new config. The caller reconnects when replacedRunning,
+            // so the UI name and the traffic never disagree.
+            val replacedProfile = replacedProfileBefore
+            val replacement = replacedProfile?.let { old ->
+                newGuids.firstOrNull { guid ->
+                    MmkvManager.decodeServerConfig(guid)
+                        ?.let { pinIdentity(it) == pinIdentity(old) } == true
+                }
+            }
+            MmkvManager.setSelectServer(replacement ?: newGuids.first())
         }
 
         MmkvManager.encodeSettings(KEY_ONLINE_GUIDS, newGuids.toMutableSet())
@@ -234,9 +292,20 @@ object OnlineUpdateManager {
             success = true,
             changed = true,
             count = newGuids.size,
-            message = NexLanguage.strings.configsUpdated.format(newGuids.size)
+            message = NexLanguage.strings.configsUpdated.format(newGuids.size),
+            replacedRunningConfig = replacedRunning
         )
     }
+
+    /** Identity a certificate pin belongs to: same server endpoint. */
+    private fun pinIdentity(profile: com.v2ray.ang.dto.entities.ProfileItem): String =
+        listOf(
+            profile.configType.name,
+            profile.server.orEmpty().trim().lowercase(),
+            profile.serverPort.orEmpty().trim(),
+            profile.security.orEmpty(),
+            profile.sni.orEmpty().trim().lowercase(),
+        ).joinToString("|")
 
     private fun failure(reason: String): Result =
         Result(

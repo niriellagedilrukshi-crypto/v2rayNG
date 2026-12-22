@@ -20,7 +20,10 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.enums.BrowserDialerMode
 import com.v2ray.ang.extension.delay
 import com.v2ray.ang.extension.isNotNullEmpty
+import com.v2ray.ang.extension.toastError
+import com.v2ray.ang.handler.CertificateFingerprintManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.handler.NotificationManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SpeedtestManager
@@ -43,19 +46,35 @@ import libv2ray.CoreController
 import libv2ray.ProcessFinder
 import java.lang.ref.SoftReference
 import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 object CoreServiceManager {
 
     private val coreController: CoreController = CoreNativeManager.newCoreController(CoreCallback())
     private val mMsgReceive = ReceiveMessageHandler()
     private var currentConfig: ProfileItem? = null
+    private var currentGuid: String? = null
+
+    /** True while an async core stop is still in flight. */
+    private val stopping = AtomicBoolean(false)
+
+    /** Bumped on every stop; async work from an older run abandons. */
+    private val generation = AtomicLong(0)
     private var processFinder: XrayProcessFinder? = null
     private var browserDialer: IDialerService? = null
     private var networkMonitor: NetworkMonitor? = null
     private val connectionTestScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    // Separate from connectionTestScope: reloadCore cancels that scope,
+    // and the post-connect verification itself triggers the reload.
+    private val verifyScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     @Volatile
     private var isReloading = false
+
+    /** MMKV key holding the running config GUID ("" when stopped). */
+    const val KEY_RUNNING_GUID = "nexvpn_running_guid"
 
     /** Tun descriptor the core was started with, null in the proxy only and root run modes. */
     private var currentVpnInterface: ParcelFileDescriptor? = null
@@ -82,6 +101,12 @@ object CoreServiceManager {
      * @return The name of the running server.
      */
     fun getRunningServerName() = currentConfig?.remarks.orEmpty()
+
+    /** GUID of the config the core is running (or last ran), if any. */
+    fun getRunningGuid(): String? = currentGuid
+
+    /** True while the previous core is still stopping. */
+    fun isStopping(): Boolean = stopping.get()
 
     /**
      * Refer to the official documentation for [registerReceiver](https://developer.android.com/reference/androidx/core/content/ContextCompat#registerReceiver(android.content.Context,android.content.BroadcastReceiver,android.content.IntentFilter,int):
@@ -138,6 +163,11 @@ object CoreServiceManager {
         }
 
         currentConfig = config
+        currentGuid = guid
+        // Persisted so Config Update (which must not touch this object
+        // from a background process) can tell whether the running
+        // config is the one being replaced.
+        MmkvManager.encodeSettings(KEY_RUNNING_GUID, guid)
         var tunFd = vpnInterface?.fd ?: 0
         val dialerMode = BrowserDialerMode.from(config.browserDialerMode)
         val dialerAddr = if (dialerMode != null) {
@@ -182,6 +212,9 @@ object CoreServiceManager {
         }
         NotificationManager.startSpeedNotification()
         LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core started successfully")
+        if (!isReload) {
+            verifyConnectionOrRefreshPin(service, guid, config)
+        }
     }
 
     /**
@@ -190,6 +223,7 @@ object CoreServiceManager {
      * @return True if the core was stopped successfully, false otherwise.
      */
     fun stopCoreLoop(): Boolean {
+        generation.incrementAndGet()
         connectionTestScope.coroutineContext.cancelChildren()
         val service = getService() ?: return false
 
@@ -197,12 +231,16 @@ object CoreServiceManager {
         networkMonitor = null
         currentVpnInterface = null
 
+        MmkvManager.encodeSettings(KEY_RUNNING_GUID, "")
         if (isRunning()) {
+            stopping.set(true)
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     coreController.stopLoop()
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to stop V2Ray loop", e)
+                } finally {
+                    stopping.set(false)
                 }
             }
         }
@@ -257,26 +295,102 @@ object CoreServiceManager {
         val service = getService() ?: return false
         if (!isRunning()) return false
 
-        return try {
+        val gen = generation.get()
+        isReloading = true
+        try {
             val tunFd = currentVpnInterface
-
-            isReloading = true
             connectionTestScope.coroutineContext.cancelChildren()
-            LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start...")
 
-            coreController.stopLoop()
-            launchCore(service, tunFd, isReload = true)
+            // One retry: a handover reload can race the new network
+            // settling. If it still fails, stop cleanly below instead
+            // of leaving a blackhole TUN up showing Connected.
+            var lastError: Exception? = null
+            repeat(2) { attempt ->
+                if (generation.get() != gen) return false
+                try {
+                    LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload start (attempt ${attempt + 1})...")
+                    if (isRunning()) coreController.stopLoop()
+                    if (generation.get() != gen) return false
+                    launchCore(service, tunFd, isReload = true)
+                    LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload finished")
+                    return true
+                } catch (e: Exception) {
+                    lastError = e
+                    LogUtil.e(AppConfig.TAG, "StartCore-Manager: Core reload attempt ${attempt + 1} failed", e)
+                    if (attempt == 0) Thread.sleep(1000)
+                }
+            }
 
-            LogUtil.i(AppConfig.TAG, "StartCore-Manager: Core reload finished")
-            true
-        } catch (e: Exception) {
-            val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
-            LogUtil.e(AppConfig.TAG, "StartCore-Manager: Failed to reload core: $message", e)
+            if (generation.get() != gen) return false
+            val message = lastError?.message?.takeUnless { it.isBlank() }
+                ?: lastError?.javaClass?.simpleName ?: "reload failed"
+            LogUtil.e(AppConfig.TAG, "StartCore-Manager: Reload failed twice, stopping cleanly: $message")
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
-            false
+            service.toastError(NexLanguage.strings.connectionFailed)
+            // Closes the TUN, cancels the notification and reports the
+            // true (disconnected) state to the UI.
+            serviceControl?.get()?.stopService()
+            return false
         } finally {
             isReloading = false
         }
+    }
+
+    /**
+     * After a fresh start, verify traffic actually passes. The classic
+     * silent failure is a renewed server certificate: the tunnel shows
+     * Connected but the stale pin blocks everything. On a failed check,
+     * re-fetch the pin, update it if the certificate changed, restart
+     * the core once and check again; if it still fails, tell the user
+     * in plain localized words instead of staying silent.
+     */
+    private fun verifyConnectionOrRefreshPin(service: Service, guid: String, config: ProfileItem) {
+        val gen = generation.get()
+        verifyScope.launch {
+            // Give the tunnel a moment to settle before testing.
+            delay(1500)
+            if (generation.get() != gen || !isRunning()) return@launch
+            if (measureDelayOnce() >= 0) return@launch
+            if (generation.get() != gen || !isRunning()) return@launch
+
+            var restarted = false
+            if (CertificateFingerprintManager.canFetchPin(config)) {
+                val fresh = MmkvManager.decodeServerConfig(guid) ?: config
+                val changed = runCatching {
+                    CertificateFingerprintManager.refreshPinIfChanged(fresh)
+                }.getOrDefault(false)
+                if (changed && generation.get() == gen && isRunning()) {
+                    MmkvManager.encodeServerConfig(guid, fresh)
+                    currentConfig = fresh
+                    LogUtil.i(AppConfig.TAG, "StartCore-Manager: certificate changed, restarting core with new pin")
+                    restarted = reloadCore()
+                    if (restarted) delay(1500)
+                }
+            }
+
+            if (generation.get() != gen || !isRunning()) return@launch
+            if (restarted && measureDelayOnce() >= 0) return@launch
+            if (generation.get() != gen || !isRunning()) return@launch
+            LogUtil.w(AppConfig.TAG, "StartCore-Manager: connected but connection test failed")
+            withContext(Dispatchers.Main) {
+                if (generation.get() == gen && isRunning()) {
+                    service.toastError(NexLanguage.strings.connectedNoInternet)
+                }
+            }
+        }
+    }
+
+    /** One delay measurement through the running core; -1 on failure. */
+    private fun measureDelayOnce(): Long {
+        for (second in listOf(false, true)) {
+            try {
+                val time = coreController.measureDelay(SettingsManager.getDelayTestUrl(second))
+                if (time >= 0) return time
+            } catch (e: Exception) {
+                LogUtil.w(AppConfig.TAG, "StartCore-Manager: connection test failed: ${e.message}")
+            }
+        }
+        return -1L
     }
 
     /**
@@ -509,7 +623,15 @@ object CoreServiceManager {
                     CoroutineScope(Dispatchers.Default).launch {
                         try {
                             serviceControl.stopService()
-                            delay(500L)
+                            // Wait for the old core to actually stop
+                            // (LauncherManager also waits), instead of
+                            // a fixed delay that can race a slow stop.
+                            val deadline = System.currentTimeMillis() + 5000L
+                            while (System.currentTimeMillis() < deadline &&
+                                (isRunning() || isStopping())
+                            ) {
+                                delay(100L)
+                            }
                             LauncherManager.startService(serviceControl.getService())
                         } finally {
                             pendingResult.finish()

@@ -13,6 +13,7 @@ import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.AppLocaleManager
+import com.v2ray.ang.ui.mobile.main.MainActivity
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
@@ -81,7 +82,30 @@ class QSTileService : TileService() {
         super.onClick()
         when (qsTile.state) {
             Tile.STATE_INACTIVE -> {
-                LauncherManager.startServiceFromToggle(this)
+                if (LauncherManager.needsVpnPermission(this)) {
+                    // Park the request; MainActivity asks for the
+                    // permission and then connects.
+                    com.v2ray.ang.handler.MmkvManager.encodeSettings(
+                        LauncherManager.KEY_PENDING_VPN_START, true
+                    )
+                    val intent = Intent(this, MainActivity::class.java).apply {
+                        putExtra(AppConfig.EXTRA_START_VPN, true)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= 34) {
+                        val pending = android.app.PendingIntent.getActivity(
+                            this, 0, intent,
+                            android.app.PendingIntent.FLAG_IMMUTABLE or
+                                android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                        )
+                        startActivityAndCollapse(pending)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        startActivityAndCollapse(intent)
+                    }
+                } else {
+                    LauncherManager.startServiceFromToggle(this)
+                }
             }
 
             Tile.STATE_ACTIVE -> {

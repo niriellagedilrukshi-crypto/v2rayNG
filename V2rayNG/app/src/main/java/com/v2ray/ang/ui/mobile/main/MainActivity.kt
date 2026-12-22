@@ -17,6 +17,7 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.AnnouncementCheckWorker
+import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.handler.AnnouncementManager
 import com.v2ray.ang.handler.OnlineUpdateManager
@@ -65,6 +66,7 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private val requestVpnPermission =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            MmkvManager.encodeSettings(LauncherManager.KEY_PENDING_VPN_START, false)
             if (it.resultCode == RESULT_OK) startV2Ray()
         }
 
@@ -106,6 +108,7 @@ open class MainActivity : HelperBaseComponentActivity() {
         handleRefreshIntent(intent)
         handleAnnouncementIntent(intent)
         handleUpdateIntent(intent)
+        handleStartVpnIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -114,6 +117,24 @@ open class MainActivity : HelperBaseComponentActivity() {
         handleRefreshIntent(intent)
         handleAnnouncementIntent(intent)
         handleUpdateIntent(intent)
+        handleStartVpnIntent(intent)
+    }
+
+    // Tile/widget/shortcut/boot start that needed VPN permission:
+    // ask for it here (only an activity can), then connect. The MMKV
+    // flag covers background starts where opening the app was blocked.
+    private fun handleStartVpnIntent(intent: Intent?) {
+        val fromIntent = intent?.getBooleanExtra(AppConfig.EXTRA_START_VPN, false) == true
+        val pending = MmkvManager.decodeSettingsBool(
+            LauncherManager.KEY_PENDING_VPN_START, false
+        )
+        if (!fromIntent && !pending) return
+        intent?.removeExtra(AppConfig.EXTRA_START_VPN)
+        if (mainViewModel.uiState.value.isRunning) {
+            MmkvManager.encodeSettings(LauncherManager.KEY_PENDING_VPN_START, false)
+            return
+        }
+        requestServiceStart()
     }
 
     // Announcement notification tap: ask MainScreen to show the dialog.
@@ -224,7 +245,9 @@ open class MainActivity : HelperBaseComponentActivity() {
     }
 
     private fun startV2Ray() {
-        if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty()) {
+        if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty() &&
+            MmkvManager.getSelectServer().isNullOrEmpty()
+        ) {
             toast(NexLanguage.strings.selectNetworkFirst)
             return
         }

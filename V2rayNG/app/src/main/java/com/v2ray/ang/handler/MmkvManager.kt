@@ -529,11 +529,21 @@ object MmkvManager {
         profileFullStorage.clearAll()
         serverAffStorage.clearAll()
         serverRawStorage.clearAll()
-
-        decodeSubscriptions().forEach { sub ->
-            encodeServerList(mutableListOf(), sub.guid)
-        }
+        // Groups/subscriptions go too, not just their server lists:
+        // Clear Data must leave no profile or group behind.
+        subStorage.clearAll()
+        mainStorage.allKeys()
+            ?.filter { it.startsWith(KEY_SUB_SERVER_PREFIX) }
+            ?.forEach { mainStorage.remove(it) }
+        mainStorage.remove(KEY_SUB_IDS)
+        mainStorage.remove(KEY_SELECTED_SERVER)
+        mainStorage.remove(KEY_ANG_CONFIGS)
         return count
+    }
+
+    /** Removes settings keys outright (not just blank values). */
+    fun removeSettingsKeys(keys: Collection<String>) {
+        keys.forEach { settingsStorage.remove(it) }
     }
 
     /**

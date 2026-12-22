@@ -31,7 +31,9 @@ import com.v2ray.ang.extension.matchesPattern
 import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.NexLanguage
+import com.v2ray.ang.handler.OnlineUpdateManager
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
@@ -386,6 +388,7 @@ class MainViewModel(
             MainAction.TestAllServers -> testAllRealPing(true)
             MainAction.TestRealAllServers -> testAllRealPing()
             MainAction.RemoveAllServers -> removeAllServerAsync()
+            MainAction.ClearAllData -> clearAllDataAsync()
             MainAction.RemoveDuplicateServers -> removeDuplicateServerAsync()
             MainAction.RemoveInvalidServers -> removeInvalidServerAsync()
             MainAction.SortByTestResults -> sortByTestResultsAsync()
@@ -724,6 +727,35 @@ class MainViewModel(
                     throw cancelled
                 } catch (e: Exception) {
                     LogUtil.e(AppConfig.TAG, "Delete all failed", e)
+                    toastError(R.string.toast_failure)
+                }
+            }
+        }
+    }
+
+    /**
+     * Dashboard Clear Data (confirmation already shown): disconnect,
+     * remove every profile and group, and forget all online-update
+     * state so the next app open auto-fetches configs like a first
+     * install. Language, guide and tour flags are kept.
+     */
+    private fun clearAllDataAsync() {
+        launchLoading {
+            withContext(ioDispatcher) {
+                try {
+                    LauncherManager.stopService(app)
+                    val count = removeAllServer()
+                    OnlineUpdateManager.clearState()
+                    viewModelScope.launch(ioDispatcher) {
+                        cacheMutex.withLock { groupDataCache.clear() }
+                    }
+                    setupGroupTab(forceRefresh = true)
+                    refreshSelectedGuid()
+                    toast(getString(R.string.title_del_config_count, count))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    LogUtil.e(AppConfig.TAG, "Clear data failed", e)
                     toastError(R.string.toast_failure)
                 }
             }

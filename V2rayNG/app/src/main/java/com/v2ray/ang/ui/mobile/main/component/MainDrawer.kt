@@ -51,6 +51,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
+import com.v2ray.ang.core.CoreServiceManager
+import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.AnnouncementManager
 import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.handler.OnlineUpdateManager
@@ -283,6 +285,11 @@ internal fun OnlineUpdateDialog(
         if (result.success) {
             UpdateNotifier.cancelConfig(context)
             onUpdated()
+            // The config in use was replaced: reconnect onto its
+            // replacement so the name on screen and the traffic agree.
+            if (result.replacedRunningConfig && CoreServiceManager.isRunning()) {
+                LauncherManager.restartService(context)
+            }
         }
         resultMessage = result.message
         // Manual Config Update also checks for a new announcement.

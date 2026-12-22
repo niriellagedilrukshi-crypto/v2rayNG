@@ -2,6 +2,7 @@ package com.v2ray.ang.core
 
 import android.content.Context
 import android.content.Intent
+import android.net.VpnService
 import androidx.core.content.ContextCompat
 import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
@@ -11,12 +12,14 @@ import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.extension.toastError
 import com.v2ray.ang.handler.CertificateFingerprintManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.root.RootManager
 import com.v2ray.ang.service.CoreProxyOnlyService
 import com.v2ray.ang.service.CoreRootService
 import com.v2ray.ang.service.CoreVpnService
+import com.v2ray.ang.ui.mobile.main.MainActivity
 import com.v2ray.ang.util.LogUtil
 import com.v2ray.ang.util.Utils
 import kotlinx.coroutines.CoroutineScope
@@ -27,30 +30,52 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
+/**
+ * Single start/stop path for every entry point: Home power button, QS
+ * tile, widget, shortcuts, Tasker, boot and restart-after-switch all go
+ * through here, so VpnService.prepare handling and certificate
+ * auto-pinning apply everywhere.
+ *
+ * Every start/stop/restart takes a new intent token. Async steps (the
+ * auto-pin fetch, waiting for the old core to stop, start recovery)
+ * only act while their token is still the latest, so a cancelled or
+ * superseded start is abandoned instead of connecting after the user
+ * already tapped disconnect or picked another network.
+ */
 object LauncherManager {
 
     private val autoPinScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val autoPinInProgress = AtomicBoolean(false)
     private val recoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val startRecoveryInProgress = AtomicBoolean(false)
+    private val intentToken = AtomicLong(0)
 
     /** Upper bound on how long connecting waits for the auto-pin fetch. */
     private const val AUTO_PIN_WAIT_MS = 10_000L
+
+    /** Upper bound on waiting for a stopping core before reconnecting. */
+    private const val STOP_WAIT_MS = 5_000L
+
+    /** MMKV flag: a start was requested but VPN permission is missing;
+     * MainActivity picks it up on next open and asks for permission. */
+    const val KEY_PENDING_VPN_START = "nexvpn_pending_vpn_start"
+
+    private fun nextToken(): Long = intentToken.incrementAndGet()
+
+    private fun isCurrent(token: Long): Boolean = intentToken.get() == token
+
+    /** True when VPN permission still has to be granted by the user. */
+    fun needsVpnPermission(context: Context): Boolean =
+        SettingsManager.isVpnMode() && !SettingsManager.isRootMode() &&
+            VpnService.prepare(context) != null
 
     fun startServiceFromToggle(context: Context): Boolean {
         if (MmkvManager.getSelectServer().isNullOrEmpty()) {
             context.toast(R.string.app_tile_first_use)
             return false
         }
-        try {
-            startContextService(context)
-        } catch (e: Exception) {
-            LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
-            context.toast(e.message ?: e.javaClass.simpleName)
-            return false
-        }
-        return true
+        return startServiceInternal(context)
     }
 
     fun startService(context: Context, guid: String? = null) {
@@ -59,22 +84,56 @@ object LauncherManager {
         if (guid != null) {
             MmkvManager.setSelectServer(guid)
         }
+        startServiceInternal(context)
+    }
 
+    private fun startServiceInternal(context: Context): Boolean {
+        val token = nextToken()
+        if (needsVpnPermission(context)) {
+            // Tile/widget/boot/shortcut starts cannot show the system
+            // permission dialog themselves. Park the request and open
+            // the app, which asks for permission and then connects;
+            // never leave a silent Starting-then-stop behind.
+            MmkvManager.encodeSettings(KEY_PENDING_VPN_START, true)
+            context.toast(NexLanguage.strings.vpnPermissionNeeded)
+            openAppForVpnPermission(context)
+            return false
+        }
         try {
-            startContextService(context)
+            startContextService(context, token)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
             context.toast(e.message ?: e.javaClass.simpleName)
+            return false
+        }
+        return true
+    }
+
+    private fun openAppForVpnPermission(context: Context) {
+        try {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                putExtra(AppConfig.EXTRA_START_VPN, true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            // Background start blocked (e.g. boot): the pending flag
+            // makes the next manual app open ask and connect.
+            LogUtil.w(AppConfig.TAG, "LauncherManager: could not open app for VPN permission: ${e.message}")
         }
     }
 
     fun stopService(context: Context) {
-        //context.toast(R.string.toast_services_stop)
+        // Invalidate any in-flight start/restart so it cannot connect
+        // after this disconnect.
+        nextToken()
+        MmkvManager.encodeSettings(KEY_PENDING_VPN_START, false)
         MessageHelper.sendMsg2Service(context, AppConfig.MSG_STATE_STOP, "")
     }
 
     /** Restarts the active daemon without starting a stopped service. */
     fun restartService(context: Context) {
+        val token = nextToken()
         val guid = MmkvManager.getSelectServer()
         val config = guid?.let { MmkvManager.decodeServerConfig(it) }
         if (guid != null && config != null) {
@@ -88,7 +147,7 @@ object LauncherManager {
         // Switching to a profile with no pinned fingerprint: pin it first
         // (the fetch goes through the still-running tunnel), then restart.
         val appContext = context.applicationContext
-        autoPinThen(appContext, guid, config) {
+        autoPinThen(appContext, guid, config, token) {
             MessageHelper.sendMsg2Service(appContext, AppConfig.MSG_STATE_RESTART, "")
         }
     }
@@ -96,16 +155,18 @@ object LauncherManager {
     /**
      * Trust-on-first-use certificate pinning, off the main thread: fetch and
      * store the selected profile's certificate fingerprint, then run [next]
-     * on the main thread. Connecting never waits longer than
-     * [AUTO_PIN_WAIT_MS] for the fetch, and a failed fetch leaves the
-     * profile unchanged so the connect proceeds exactly as stock.
+     * on the main thread — but only while [token] is still the latest
+     * intent. Connecting never waits longer than [AUTO_PIN_WAIT_MS] for
+     * the fetch, and a failed fetch leaves the profile unchanged so the
+     * connect proceeds exactly as stock.
      */
-    private fun autoPinThen(context: Context, guid: String, config: ProfileItem, next: () -> Unit) {
-        if (!autoPinInProgress.compareAndSet(false, true)) {
-            LogUtil.w(AppConfig.TAG, "LauncherManager: auto-pin already in progress")
-            next()
-            return
-        }
+    private fun autoPinThen(
+        context: Context,
+        guid: String,
+        config: ProfileItem,
+        token: Long,
+        next: () -> Unit
+    ) {
         context.toast(R.string.toast_auto_pin_fetching)
         autoPinScope.launch {
             try {
@@ -122,10 +183,14 @@ object LauncherManager {
                 }
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "LauncherManager: auto-pin failed", e)
-            } finally {
-                autoPinInProgress.set(false)
             }
-            withContext(Dispatchers.Main) { next() }
+            withContext(Dispatchers.Main) {
+                if (isCurrent(token)) {
+                    next()
+                } else {
+                    LogUtil.i(AppConfig.TAG, "LauncherManager: start superseded during auto-pin, abandoning")
+                }
+            }
         }
     }
 
@@ -137,7 +202,7 @@ object LauncherManager {
     }
 
     @Throws(Exception::class)
-    private fun startContextService(context: Context) {
+    private fun startContextService(context: Context, token: Long) {
         // Note: no isRunning check here; CoreServiceManager performs it
         // when the service starts (same main process since build 39).
 
@@ -171,22 +236,67 @@ object LauncherManager {
         // not need it start immediately, exactly as stock.
         if (CertificateFingerprintManager.needsAutoPin(config)) {
             val appContext = context.applicationContext
-            autoPinThen(appContext, guid, config) {
-                try {
-                    startContextServiceNow(appContext, config)
-                } catch (e: Exception) {
-                    LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
-                    appContext.toast(e.message ?: e.javaClass.simpleName)
-                }
+            autoPinThen(appContext, guid, config, token) {
+                startWhenStopped(appContext, config, token)
             }
             return
         }
 
-        startContextServiceNow(context, config)
+        startWhenStopped(context, config, token)
+    }
+
+    /**
+     * Disconnect -> reconnect: wait for the old core to actually stop
+     * before starting again. Starting into a half-stopped core used to
+     * fail with "already running" and tear the new attempt down.
+     */
+    private fun startWhenStopped(context: Context, config: ProfileItem, token: Long) {
+        if (!CoreServiceManager.isStopping() && !CoreServiceManager.isRunning()) {
+            startNowOrToast(context, config, token)
+            return
+        }
+        if (CoreServiceManager.isRunning() && !CoreServiceManager.isStopping()) {
+            if (CoreServiceManager.getRunningGuid() == MmkvManager.getSelectServer()) {
+                // Already connected to this config (e.g. tile tap raced
+                // the state): do not restart it here.
+                LogUtil.i(AppConfig.TAG, "LauncherManager: core already running, start ignored")
+            } else {
+                // Connected to a different config: restart onto the
+                // newly selected one instead of silently keeping the old.
+                LogUtil.i(AppConfig.TAG, "LauncherManager: restarting onto newly selected config")
+                restartService(context)
+            }
+            return
+        }
+        val appContext = context.applicationContext
+        autoPinScope.launch {
+            val deadline = System.currentTimeMillis() + STOP_WAIT_MS
+            while (System.currentTimeMillis() < deadline &&
+                (CoreServiceManager.isStopping() || CoreServiceManager.isRunning())
+            ) {
+                delay(100)
+            }
+            withContext(Dispatchers.Main) {
+                if (!isCurrent(token)) {
+                    LogUtil.i(AppConfig.TAG, "LauncherManager: reconnect superseded while waiting for stop")
+                    return@withContext
+                }
+                startNowOrToast(appContext, config, token)
+            }
+        }
+    }
+
+    private fun startNowOrToast(context: Context, config: ProfileItem, token: Long) {
+        try {
+            startContextServiceNow(context, config, token)
+        } catch (e: Exception) {
+            LogUtil.e(AppConfig.TAG, "LauncherManager: ${e.message}", e)
+            context.toast(e.message ?: e.javaClass.simpleName)
+        }
     }
 
     @Throws(Exception::class)
-    private fun startContextServiceNow(context: Context, config: ProfileItem) {
+    private fun startContextServiceNow(context: Context, config: ProfileItem, token: Long) {
 
         SettingsManager.refreshRuntimeSocksPort()
 
@@ -213,7 +323,7 @@ object LauncherManager {
             Intent(context.applicationContext, CoreProxyOnlyService::class.java)
         }
 
-        startForegroundServiceWithRecovery(context, intent)
+        startForegroundServiceWithRecovery(context, intent, token)
     }
 
     /**
@@ -224,10 +334,11 @@ object LauncherManager {
      * connect even after force-stop.
      * The first failure stops any half-started service, waits briefly and
      * retries once automatically. Raw Android error text is logged only;
-     * users get a plain Sinhala+English message with a Retry action, and
+     * users get a plain localized message with a Retry action, and
      * the UI is told the service is not running so it never stays stuck.
+     * A superseded intent (user disconnected meanwhile) is not retried.
      */
-    private fun startForegroundServiceWithRecovery(context: Context, intent: Intent) {
+    private fun startForegroundServiceWithRecovery(context: Context, intent: Intent, token: Long) {
         try {
             ContextCompat.startForegroundService(context, intent)
             return
@@ -242,23 +353,25 @@ object LauncherManager {
         val appContext = context.applicationContext
         recoveryScope.launch {
             try {
+                if (!isCurrent(token)) return@launch
                 // Clear any half-started service, then retry.
                 runCatching { MessageHelper.sendMsg2Service(appContext, AppConfig.MSG_STATE_STOP, "") }
                 runCatching { appContext.stopService(intent) }
                 delay(800)
+                if (!isCurrent(token)) return@launch
                 ContextCompat.startForegroundService(appContext, intent)
                 LogUtil.i(AppConfig.TAG, "LauncherManager: service start recovered on retry")
             } catch (e: Exception) {
                 LogUtil.e(AppConfig.TAG, "LauncherManager: service start failed after recovery retry", e)
-                // Return UI to Disconnected; power button stays usable.
-                MessageHelper.sendMsg2UI(appContext, AppConfig.MSG_STATE_NOT_RUNNING, "")
-                appContext.toastError(
-                    "Connect \u0dc0\u0dd9\u0db1\u0dca\u0db1 \u0db6\u0dd0\u0dbb\u0dd2 \u0dc0\u0dd4\u0dab\u0dcf. " +
-                        "\u0d86\u0db4\u0dc4\u0dd4 try \u0d9a\u0dbb\u0db1\u0dca\u0db1.\n" +
-                        "Couldn't connect. Please try again.",
-                    "\u0d86\u0db4\u0dc4\u0dd4 try \u0d9a\u0dbb\u0db1\u0dca\u0db1 / Retry"
-                ) {
-                    startService(appContext)
+                if (isCurrent(token)) {
+                    // Return UI to Disconnected; power button stays usable.
+                    MessageHelper.sendMsg2UI(appContext, AppConfig.MSG_STATE_NOT_RUNNING, "")
+                    appContext.toastError(
+                        NexLanguage.strings.connectionFailed,
+                        NexLanguage.pick("ආපහු try කරන්න", "Retry")
+                    ) {
+                        startService(appContext)
+                    }
                 }
             } finally {
                 startRecoveryInProgress.set(false)

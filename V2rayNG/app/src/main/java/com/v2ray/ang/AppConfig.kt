@@ -111,6 +111,7 @@ object AppConfig {
     const val EXTRA_SHOW_ANNOUNCEMENT = "$ANG_PACKAGE.extra.SHOW_ANNOUNCEMENT"
     const val EXTRA_ANNOUNCEMENT_ID = "$ANG_PACKAGE.extra.ANNOUNCEMENT_ID"
     const val EXTRA_SHOW_UPDATE = "$ANG_PACKAGE.extra.SHOW_UPDATE"
+    const val EXTRA_START_VPN = "$ANG_PACKAGE.extra.START_VPN"
 
     /** Tasker extras. */
     const val TASKER_EXTRA_BUNDLE = "com.twofortyfouram.locale.intent.extra.BUNDLE"
@@ -158,7 +159,7 @@ object AppConfig {
 
     /** DNS server addresses. */
     const val DNS_PROXY = "https://cloudflare-dns.com/dns-query"
-    const val DNS_DIRECT = "223.5.5.5"
+    const val DNS_DIRECT = "localhost"
     const val DNS_VPN = "1.1.1.1"
     const val GEOSITE_PRIVATE = "geosite:private"
     const val GEOSITE_CN = "geosite:cn"
@@ -274,7 +275,6 @@ object AppConfig {
     const val GOOGLEAPIS_COM_DOMAIN = "googleapis.com"
 
     // Android Private DNS constants
-    const val DNS_ALIDNS_DOMAIN = "dns.alidns.com"
     const val DNS_CISCO_SSE_DOMAIN = "dns.sse.cisco.com"
     const val DNS_CISCO_UMBRELLA_DOMAIN = "dns.umbrella.com"
     const val DNS_CLOUDFLARE_ONE_DOMAIN = "one.one.one.one"
@@ -302,7 +302,6 @@ object AppConfig {
 
     const val UNIDENTIFIED_PACKAGE = "__unknown_app__"
 
-    val DNS_ALIDNS_ADDRESSES = arrayListOf("223.5.5.5", "223.6.6.6", "2400:3200::1", "2400:3200:baba::1")
     val DNS_CISCO_SSE_ADDRESSES = arrayListOf("208.67.220.220", "208.67.222.222", "2620:119:35::35", "2620:119:53::53")
     val DNS_CISCO_UMBRELLA_ADDRESSES = arrayListOf("208.67.220.220", "208.67.222.222", "2620:119:35::35", "2620:119:53::53")
     val DNS_CLOUDFLARE_ONE_ADDRESSES = arrayListOf("1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001")

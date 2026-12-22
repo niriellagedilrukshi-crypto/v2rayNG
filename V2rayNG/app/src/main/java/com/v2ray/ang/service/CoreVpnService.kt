@@ -17,6 +17,10 @@ import com.v2ray.ang.BuildConfig
 import com.v2ray.ang.contracts.ServiceControl
 import com.v2ray.ang.contracts.Tun2SocksControl
 import com.v2ray.ang.core.CoreServiceManager
+import com.v2ray.ang.core.LauncherManager
+import com.v2ray.ang.extension.toastError
+import com.v2ray.ang.handler.NexLanguage
+import com.v2ray.ang.helper.MessageHelper
 import com.v2ray.ang.handler.AppLocaleManager
 import com.v2ray.ang.handler.MmkvManager
 import com.v2ray.ang.handler.NotificationManager
@@ -140,7 +144,13 @@ class CoreVpnService : VpnService(), ServiceControl {
     private fun setupVpnService(): Boolean {
         val prepare = prepare(this)
         if (prepare != null) {
+            // Always-on/system start without permission (revoked):
+            // park the request for the next app open and say so,
+            // instead of a silent Starting-then-stop.
             LogUtil.e(AppConfig.TAG, "StartCore-VPN: Permission not granted")
+            MmkvManager.encodeSettings(LauncherManager.KEY_PENDING_VPN_START, true)
+            toastError(NexLanguage.strings.vpnPermissionNeeded)
+            MessageHelper.sendMsg2UI(this, AppConfig.MSG_STATE_NOT_RUNNING, "")
             return false
         }
 
@@ -215,7 +225,7 @@ class CoreVpnService : VpnService(), ServiceControl {
         }
 
         // Configure IPv6 if enabled
-        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED) == true) {
+        if (MmkvManager.decodeSettingsBool(AppConfig.PREF_IPV6_ENABLED, true)) {
             builder.addAddress(vpnConfig.ipv6Client, 126)
             if (bypassLan) {
                 builder.addRoute("2000::", 3) // Currently only 1/8 of total IPv6 is in use

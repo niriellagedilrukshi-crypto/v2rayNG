@@ -328,3 +328,49 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   fine, download needs internet, VPN may disconnect briefly during
   install, reconnect after, configs remain. Play Protect note and
   internet-not-working -> Config Update then reconnect kept.
+
+## Core audit fixes (2026-12-22, Phase 2A)
+- **Global routing**: private/LAN IP + domains direct, everything else
+  through the VPN. The old China-bypass (WHITE) preset is no longer
+  the default; a one-time migration (`nexvpn_core_defaults_v2_migrated`)
+  replaces existing installs' rulesets (locked rules kept) because the
+  routing UI is hidden. UDP 443 (QUIC) is not blocked in any preset.
+- **DNS**: domestic/direct DNS is the system resolver (`localhost`,
+  for LAN/private names only), never AliDNS; migration rewrites a
+  stored AliDNS value and the AliDNS hosts entry is gone. Other names
+  resolve via the remote DNS through the VPN.
+- **IPv6**: always tunneled (`PREF_IPV6_ENABLED` forced on at app
+  init, defaults true at every read site; toggle hidden), so IPv6
+  never leaks outside the VPN. TUN routes global IPv6 (2000::/3 +
+  fake pool, or ::/0 when LAN bypass is off); hev tun2socks and
+  WireGuard/MASQUE outbounds get IPv6 addresses too.
+- **Certificate pin recovery**: after a fresh start the core runs a
+  connection test; on failure it re-fetches the certificate
+  fingerprint, updates the pin if the certificate changed, restarts
+  once and re-tests. Still failing shows a plain localized
+  (Sinhala/English) "connected, but no internet" message instead of
+  silent Connected-no-internet. Config Update carries pins across
+  re-import by server identity (type/server/port/security/SNI).
+- **Clear Data**: disconnects, removes all profiles AND groups/
+  subscriptions and selection, and clears every online-update key,
+  so the next open auto-fetches configs like a first install.
+  Confirmation kept; language/guide/tour flags kept.
+- **Connect races**: every start/stop/restart takes an intent token;
+  auto-pin waits, stop-waits and start recovery abandon superseded
+  intents. Disconnect -> reconnect waits for the old core to actually
+  stop (stopping flag) instead of racing it; restart waits likewise.
+- **Entry points**: tile, widget, shortcuts, Tasker, boot and
+  always-on all go through `LauncherManager` (auto-pin included).
+  Missing VPN permission parks a pending-start flag and opens the app
+  to ask (tile collapses into the app); a blocked background open is
+  picked up on next manual open. No silent Starting-then-stop.
+- **Config Update while connected**: if the running config was
+  replaced, its replacement (same server identity, else first new)
+  is selected and the app auto-reconnects, so the name on screen and
+  the traffic always agree.
+- **Network handover**: core reload retries once; if it still fails
+  the service stops cleanly (TUN closed, notification cancelled, UI
+  disconnected, localized error) instead of a blackhole TUN.
+- **Notification speed**: core traffic stats are always on in the
+  generated config (normal and custom profiles), so speed always
+  shows; the hidden toggle no longer gates it.

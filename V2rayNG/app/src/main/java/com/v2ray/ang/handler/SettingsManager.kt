@@ -37,6 +37,7 @@ object SettingsManager {
 
     fun initApp(context: Context) {
         ensureDefaultSettings()
+        migrateNexVpnCoreDefaults()
         //ensureDefaultSubscription()
         initRoutingRulesets(context)
         migrateServerListToSubscriptions()
@@ -51,10 +52,57 @@ object SettingsManager {
     private fun initRoutingRulesets(context: Context) {
         val exist = MmkvManager.decodeRoutingRulesets()
         if (exist.isNullOrEmpty()) {
-            val rulesetList = getPresetRoutingRulesets(context)
-            MmkvManager.encodeRoutingRulesets(rulesetList)
+            MmkvManager.encodeRoutingRulesets(nexVpnGlobalRoutingRulesets())
         }
     }
+
+    /**
+     * NexVPN routing is global: private/LAN destinations go direct,
+     * everything else goes through the VPN. No country bypass list and
+     * no UDP 443 (QUIC) block. The routing UI is hidden from users, so
+     * this is the only routing behaviour the app ships.
+     */
+    fun nexVpnGlobalRoutingRulesets(): MutableList<RulesetItem> = mutableListOf(
+        RulesetItem(remarks = "Direct LAN IP", ip = listOf(GEOIP_PRIVATE), outboundTag = TAG_DIRECT),
+        RulesetItem(remarks = "Direct LAN domains", domain = listOf(GEOSITE_PRIVATE), outboundTag = TAG_DIRECT),
+        RulesetItem(remarks = "Proxy everything else", port = "0-65535", outboundTag = AppConfig.TAG_PROXY),
+    )
+
+    /**
+     * One-time migration for existing installs, plus the always-on
+     * guarantees that must hold on every start because their settings
+     * toggles are hidden: IPv6 is tunneled (never leaked outside the
+     * VPN) and core traffic stats stay on for the notification speed.
+     */
+    private fun migrateNexVpnCoreDefaults() {
+        MmkvManager.encodeSettings(AppConfig.PREF_IPV6_ENABLED, true)
+        MmkvManager.encodeSettings(AppConfig.PREF_SPEED_ENABLED, true)
+
+        val migrationKey = "nexvpn_core_defaults_v2_migrated"
+        if (MmkvManager.decodeSettingsBool(migrationKey, false)) return
+
+        // Replace the old China-bypass (WHITE) preset default with the
+        // global ruleset, keeping any locked rules ahead of it.
+        val locked = MmkvManager.decodeRoutingRulesets()
+            ?.filter { it.locked == true } ?: emptyList()
+        val rules = (locked + nexVpnGlobalRoutingRulesets()).toMutableList()
+        rules.ensureUniqueIds()
+        MmkvManager.encodeRoutingRulesets(rules)
+
+        // Domestic DNS must not be AliDNS (or any leftover stock value
+        // pointing at it): LAN/private names resolve via the system
+        // resolver, everything else via the remote DNS through the VPN.
+        val domestic = MmkvManager.decodeSettingsString(AppConfig.PREF_DOMESTIC_DNS)
+        if (domestic.isNullOrBlank() || domestic.split(",").any { it.trim() in ALIDNS_ADDRESSES }) {
+            MmkvManager.encodeSettings(AppConfig.PREF_DOMESTIC_DNS, AppConfig.DNS_DIRECT)
+        }
+
+        MmkvManager.encodeSettings(migrationKey, true)
+    }
+
+    private val ALIDNS_ADDRESSES = setOf(
+        "223.5.5.5", "223.6.6.6", "2400:3200::1", "2400:3200:baba::1"
+    )
 
     /**
      * Get preset routing rulesets.
@@ -62,7 +110,7 @@ object SettingsManager {
      * @param type The routing preset type.
      * @return A mutable list of RulesetItem.
      */
-    private fun getPresetRoutingRulesets(context: Context, type: RoutingType = RoutingType.WHITE): MutableList<RulesetItem>? {
+    private fun getPresetRoutingRulesets(context: Context, type: RoutingType = RoutingType.GLOBAL): MutableList<RulesetItem>? {
         val assets = Utils.readTextFromAssets(context, type.fileName)
         if (TextUtils.isEmpty(assets)) {
             return null
@@ -336,6 +384,7 @@ object SettingsManager {
         val domesticDns =
             MmkvManager.decodeSettingsString(AppConfig.PREF_DOMESTIC_DNS) ?: AppConfig.DNS_DIRECT
         val ret = parseDnsServers(domesticDns) { Utils.isPureIpAddress(it) || Utils.isCoreDNSAddress(it) }
+            .filterNot { it in ALIDNS_ADDRESSES }
         if (ret.isEmpty()) {
             return listOf(AppConfig.DNS_DIRECT)
         }
