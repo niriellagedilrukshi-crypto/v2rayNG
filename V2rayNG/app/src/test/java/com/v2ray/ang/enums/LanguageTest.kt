@@ -58,6 +58,7 @@ class LanguageTest {
         val expectedEntries = listOf(
             "auto",
             "English",
+            "සිංහල",
             "中文简体",
             "中文繁體",
             "Tiếng Việt",
@@ -74,6 +75,7 @@ class LanguageTest {
         val expectedValues = listOf(
             "auto",
             "en",
+            "si",
             "zh-rCN",
             "zh-rTW",
             "vi",
