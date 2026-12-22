@@ -132,9 +132,13 @@ jobs:
         if [ "$CODE" != "0" ]; then
           # Surface the failing tests/compile errors as annotations so
           # they are visible without downloading logs.
-          tail -n 40 "$RUNNER_TEMP/unit-tests.log" | while IFS= read -r line; do
-            echo "::error::$(echo "$line" | cut -c1-300 | sed 's/%/%25/g')"
-          done
+          {
+            echo '## Unit test failure (log tail)'
+            echo '```'
+            tail -n 80 "$RUNNER_TEMP/unit-tests.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::Unit tests failed - see step summary for log tail"
           exit "$CODE"
         fi
 
