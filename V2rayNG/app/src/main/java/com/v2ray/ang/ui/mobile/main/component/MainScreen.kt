@@ -81,6 +81,7 @@ import com.v2ray.ang.AppConfig
 import com.v2ray.ang.R
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.handler.AnnouncementManager
 import com.v2ray.ang.dto.CheckUpdateResult
 import com.v2ray.ang.handler.OnlineUpdateManager
@@ -107,7 +108,9 @@ fun MainScreen(
     val groups = uiState.groups
     val isLoading by mainViewModel.isLoading.collectAsStateWithLifecycle()
     val isRunning = uiState.isRunning
-    val displayText = mainViewModel.formatStatus(uiState.status)
+    val displayText = if (
+        uiState.status is MainStatus.Connected || uiState.status is MainStatus.Disconnected
+    ) "" else mainViewModel.formatStatus(uiState.status)
     val selectedGuid = uiState.selectedGuid
     val doubleColumnDisplay = uiState.doubleColumnDisplay
     val confirmRemove = uiState.confirmRemove
@@ -153,8 +156,10 @@ fun MainScreen(
             version.isNullOrBlank() && updatedAt <= 0L -> "Config: \u2014"
             updatedAt > 0L -> {
                 val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
-                "Config: " + (version?.takeIf { it.isNotBlank() } ?: "\u2014") +
-                    " \u00b7 Updated " + fmt.format(java.util.Date(updatedAt))
+                NexLanguage.strings.configUpdated.format(
+                    version?.takeIf { it.isNotBlank() } ?: "\u2014",
+                    fmt.format(java.util.Date(updatedAt))
+                )
             }
             else -> "Config: $version"
         }
@@ -163,11 +168,22 @@ fun MainScreen(
         (groups.map { it.id } + AppConfig.DEFAULT_SUBSCRIPTION_ID).distinct()
             .any { MmkvManager.decodeServerList(it).isNotEmpty() }
     }
-    // First-open guide (Sinhala + English), shown once; Dashboard Help reopens it.
+    // Language picker: first open, and once after the upgrade that
+    // introduced it. Everything else waits behind it.
+    var showLanguagePicker by remember {
+        mutableStateOf(!NexLanguage.hasChosen())
+    }
+    if (showLanguagePicker) {
+        NexLanguagePickerDialog(onPicked = { lang ->
+            showLanguagePicker = false
+            NexLanguage.set(lang)
+        })
+    }
+    // First-open guide, shown once; Dashboard Help reopens it.
     var showGuide by remember {
         mutableStateOf(!MmkvManager.decodeSettingsBool(NEX_GUIDE_SHOWN_KEY, false))
     }
-    if (showGuide) {
+    if (showGuide && !showLanguagePicker) {
         NexGuideDialog(onDismiss = {
             MmkvManager.encodeSettings(NEX_GUIDE_SHOWN_KEY, true)
             showGuide = false
@@ -180,7 +196,7 @@ fun MainScreen(
         mutableStateOf(!MmkvManager.decodeSettingsBool(NEX_TOUR_SHOWN_KEY, false))
     }
     var tourStep by rememberSaveable { mutableIntStateOf(0) }
-    val tourActive = showTour && !showGuide
+    val tourActive = showTour && !showGuide && !showLanguagePicker
     val tourTargets = remember { mutableStateMapOf<String, Rect>() }
     val tourTarget: (String) -> Modifier = { key ->
         Modifier.onGloballyPositioned { tourTargets[key] = it.boundsInRoot() }
@@ -226,8 +242,8 @@ fun MainScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
-    LaunchedEffect(showGuide, showTour) {
-        if (showGuide || showTour) return@LaunchedEffect
+    LaunchedEffect(showGuide, showTour, showLanguagePicker) {
+        if (showGuide || showTour || showLanguagePicker) return@LaunchedEffect
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
                 context,
@@ -242,8 +258,8 @@ fun MainScreen(
     // Launch checks, in popup priority order: announcement, then app
     // update, then config update. Each is throttled inside its manager
     // and failures are silent. Dialogs render one at a time below.
-    LaunchedEffect(showGuide, showTour) {
-        if (showGuide || showTour) return@LaunchedEffect
+    LaunchedEffect(showGuide, showTour, showLanguagePicker) {
+        if (showGuide || showTour || showLanguagePicker) return@LaunchedEffect
         delay(2500)
         val latest = withContext(Dispatchers.IO) {
             AnnouncementManager.fetchLatest(force = false)
@@ -266,8 +282,8 @@ fun MainScreen(
     // behind any announcement by the render conditions below).
     val pendingConfigPopup by OnlineUpdateManager.pendingShowConfigPopup
         .collectAsStateWithLifecycle()
-    LaunchedEffect(pendingConfigPopup, showGuide, showTour) {
-        if (!pendingConfigPopup || showGuide || showTour) return@LaunchedEffect
+    LaunchedEffect(pendingConfigPopup, showGuide, showTour, showLanguagePicker) {
+        if (!pendingConfigPopup || showGuide || showTour || showLanguagePicker) return@LaunchedEffect
         OnlineUpdateManager.consumeShowConfigPopupRequest()
         val check = withContext(Dispatchers.IO) {
             OnlineUpdateManager.checkOnLaunch(fromNotification = true)
@@ -280,8 +296,8 @@ fun MainScreen(
     }
     val pendingAppPopup by UpdateCheckerManager.pendingShowAppPopup
         .collectAsStateWithLifecycle()
-    LaunchedEffect(pendingAppPopup, showGuide, showTour) {
-        if (!pendingAppPopup || showGuide || showTour) return@LaunchedEffect
+    LaunchedEffect(pendingAppPopup, showGuide, showTour, showLanguagePicker) {
+        if (!pendingAppPopup || showGuide || showTour || showLanguagePicker) return@LaunchedEffect
         UpdateCheckerManager.consumeShowAppPopupRequest()
         appUpdate = UpdateCheckerManager.knownUpdateResult()
             ?: UpdateCheckerManager.checkForLaunchPopup()
@@ -298,9 +314,9 @@ fun MainScreen(
     // fetch only when the cache cannot cover it).
     val pendingAnnouncementId by AnnouncementManager.pendingShowAnnouncementId
         .collectAsStateWithLifecycle()
-    LaunchedEffect(pendingAnnouncementId, showGuide, showTour) {
+    LaunchedEffect(pendingAnnouncementId, showGuide, showTour, showLanguagePicker) {
         val requestedId = pendingAnnouncementId ?: return@LaunchedEffect
-        if (showGuide || showTour) return@LaunchedEffect
+        if (showGuide || showTour || showLanguagePicker) return@LaunchedEffect
         AnnouncementManager.consumeShowAnnouncementRequest()
         val cached = AnnouncementManager.cachedAnnouncement()
         val item = if (cached != null && cached.id >= requestedId) {
@@ -315,7 +331,7 @@ fun MainScreen(
         }
         refreshAnnouncementBadge()
     }
-    if (!tourActive) announcement?.let { item ->
+    if (!tourActive && !showLanguagePicker) announcement?.let { item ->
         AnnouncementDialog(
             announcement = item,
             onDismiss = {
@@ -343,12 +359,11 @@ fun MainScreen(
                 shape = RoundedCornerShape(24.dp),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = {
-                    Text("\u0d85\u0dbd\u0dd4\u0dad\u0dca app update \u0d91\u0d9a\u0d9a\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dc0\u0dcf\nNew app update available")
+                    Text(NexLanguage.strings.appUpdateTitle)
                 },
                 text = {
                     Text(
-                        "NexVPN Build ${update.latestBuild} \u0d91\u0d9a \u0daf\u0dd0\u0db1\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dc0\u0dcf. Update \u0d9a\u0dbb\u0db1\u0dca\u0db1 \u0d9a\u0dd0\u0db8\u0dad\u0dd2\u0daf?\n" +
-                            "NexVPN Build ${update.latestBuild} is available. Update now?"
+                        NexLanguage.strings.appUpdateBody.format(update.latestBuild)
                     )
                 },
                 confirmButton = {
@@ -356,13 +371,13 @@ fun MainScreen(
                         appUpdate = null
                         UpdateCheckerManager.pendingAutoDownload = true
                         onNavigate(MainDestination.CheckUpdate)
-                    }) { Text("Update \u0d9a\u0dbb\u0db1\u0dca\u0db1 / Update now") }
+                    }) { Text(NexLanguage.strings.updateNow) }
                 },
                 dismissButton = {
                     TextButton(onClick = {
                         UpdateCheckerManager.snoozeAppUpdate(update.latestBuild)
                         appUpdate = null
-                    }) { Text("\u0db4\u0dc3\u0dca\u0dc3\u0dda / Later") }
+                    }) { Text(NexLanguage.strings.later) }
                 }
             )
         }
@@ -378,25 +393,24 @@ fun MainScreen(
                 shape = RoundedCornerShape(24.dp),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 title = {
-                    Text("\u0d85\u0dbd\u0dd4\u0dad\u0dca config update \u0d91\u0d9a\u0d9a\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dc0\u0dcf\nNew config update available")
+                    Text(NexLanguage.strings.configUpdateTitle)
                 },
                 text = {
                     Text(
-                        "Config v$version \u0d91\u0d9a \u0daf\u0dd0\u0db1\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dc0\u0dcf. Update \u0d9a\u0dbb\u0dcf\u0dbd \u0d85\u0dbd\u0dd4\u0dad\u0dca config \u0da7\u0dd2\u0d9a \u0d91\u0db1\u0dc0\u0dcf.\n" +
-                            "Config v$version is available. Update to get the latest configs."
+                        NexLanguage.strings.configUpdateBody.format(version)
                     )
                 },
                 confirmButton = {
                     TextButton(onClick = {
                         configUpdateVersion = null
                         showOnlineUpdateInfo = true
-                    }) { Text("Update \u0d9a\u0dbb\u0db1\u0dca\u0db1 / Update now") }
+                    }) { Text(NexLanguage.strings.updateNow) }
                 },
                 dismissButton = {
                     TextButton(onClick = {
                         OnlineUpdateManager.snoozeConfigUpdate(version)
                         configUpdateVersion = null
-                    }) { Text("\u0db4\u0dc3\u0dca\u0dc3\u0dda / Later") }
+                    }) { Text(NexLanguage.strings.later) }
                 }
             )
         }
@@ -627,7 +641,7 @@ fun MainScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Network",
+                                    NexLanguage.strings.network,
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
@@ -657,13 +671,13 @@ fun MainScreen(
                                     }
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        if (showOnlineUpdateInfo) "Updating\u2026" else "Config Update",
+                                        if (showOnlineUpdateInfo) NexLanguage.strings.updating else "Config Update",
                                         maxLines = 1
                                     )
                                 }
                                 Spacer(Modifier.width(4.dp))
                                 IconButton(onClick = { showNetworkList = false }) {
-                                    Icon(painterResource(R.drawable.ic_close_24dp), contentDescription = "Close")
+                                    Icon(painterResource(R.drawable.ic_close_24dp), contentDescription = NexLanguage.strings.close)
                                 }
                             }
                             // Config version + last update, moved here from Home.
@@ -679,7 +693,7 @@ fun MainScreen(
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { onAction(MainAction.Search(it)) },
-                                placeholder = { Text("Search network name") },
+                                placeholder = { Text(NexLanguage.strings.searchNetworkName) },
                                 trailingIcon = {
                                     Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = null)
                                 },
@@ -707,7 +721,7 @@ fun MainScreen(
                                     )
                                     .padding(4.dp)
                             ) {
-                                listOf("Recommended", "All Networks").forEachIndexed { index, label ->
+                                listOf(NexLanguage.strings.recommended, NexLanguage.strings.allNetworks).forEachIndexed { index, label ->
                                     val tabSelected = networkTab == index
                                     Box(
                                         Modifier
@@ -750,13 +764,13 @@ fun MainScreen(
                                         )
                                         Spacer(Modifier.height(12.dp))
                                         Text(
-                                            "No networks yet",
+                                            NexLanguage.strings.noNetworksYet,
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            "Tap Config Update to get configs.",
+                                            NexLanguage.strings.tapConfigUpdateToGetConfigs,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

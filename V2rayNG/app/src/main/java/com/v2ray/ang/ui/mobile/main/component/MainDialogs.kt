@@ -3,7 +3,7 @@ package com.v2ray.ang.ui.mobile.main.component
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.res.stringResource
-import com.v2ray.ang.R
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.ui.mobile.compose.DeleteConfirmDialog
 
 data class ServerDeleteTarget(
@@ -35,28 +35,28 @@ fun MainDialogs(
 ) {
     if (showDelAllConfirm) {
         DeleteConfirmDialog(
-            message = stringResource(R.string.confirm_delete_visible_profiles),
+            message = NexLanguage.strings.deleteAllConfirm,
             onConfirm = onConfirmDelAll,
             onDismiss = onDismissDelAll
         )
     }
     if (showDelDuplicateConfirm) {
         DeleteConfirmDialog(
-            message = stringResource(R.string.confirm_delete_duplicate_profiles),
+            message = NexLanguage.strings.deleteDuplicateConfirm,
             onConfirm = onConfirmDelDuplicate,
             onDismiss = onDismissDelDuplicate
         )
     }
     if (showDelInvalidConfirm) {
         DeleteConfirmDialog(
-            message = stringResource(R.string.confirm_delete_invalid_profiles),
+            message = NexLanguage.strings.deleteInvalidConfirm,
             onConfirm = onConfirmDelInvalid,
             onDismiss = onDismissDelInvalid
         )
     }
     showRemoveConfirm?.let { target ->
         DeleteConfirmDialog(
-            message = stringResource(R.string.confirm_delete_profile),
+            message = NexLanguage.strings.deleteProfileConfirm,
             itemName = target.profileName,
             onConfirm = { onConfirmRemove(target.guid) },
             onDismiss = onDismissRemove

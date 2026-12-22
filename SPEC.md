@@ -299,3 +299,32 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
   explicit light colors; Next/Done is a full-width pill on its own
   line with Skip/Back below, so it never squeezes/wraps. Tour
   shown-once flag unchanged.
+
+## Language picker, Zigzag N logo, polish (2026-12-22, build 42)
+- First-open language picker: Sinhala or English only (no Tamil),
+  shown once on first open and once after this upgrade; choice
+  persisted (MMKV `nexvpn_language`, synced to Android per-app
+  locale `si`/`en` via AppLocaleManager + `values-si` resources).
+  Whole visible app is single-language after choosing: Home,
+  Network sheet, Dashboard, Help/guide, spotlight tour,
+  troubleshooting wizard, announcement/update popup chrome, errors,
+  toasts and notification text. Announcement title/message stay as
+  authored. Language changeable later from Dashboard > Language /
+  භාෂාව. Tour shown-once flag unchanged.
+- New logo "Zigzag N" (Tharuka's pick, sample B): stylized N, teal
+  left pillar with zigzag diagonal, white right pillar, dark
+  background. Applied to launcher adaptive icon + legacy mipmaps,
+  splash, Home emblem, drawer header, notification small icons
+  (white silhouette), QS tile and shortcut icons. Not Netflix-like,
+  not a v2rayNG copy.
+- Polish: "Online Update" renamed to "Config Update" everywhere
+  user-visible; Clear Data moved below the drawer divider above
+  Exit (confirmation kept); Logcat renamed "Problem report" /
+  "ගැටලු වාර්තාව" (log share unchanged); Exit uses a logout icon,
+  not power; drawer labels single-language; Home network row shows
+  ping only (no VLESS/protocol subtitle).
+- The "disconnect VPN before installing an app update" tip is
+  removed (supersedes build 40 note): updating while connected is
+  fine, download needs internet, VPN may disconnect briefly during
+  install, reconnect after, configs remain. Play Protect note and
+  internet-not-working -> Config Update then reconnect kept.

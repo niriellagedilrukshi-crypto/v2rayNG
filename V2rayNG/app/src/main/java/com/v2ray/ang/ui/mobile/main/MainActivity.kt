@@ -17,6 +17,7 @@ import com.v2ray.ang.enums.EConfigType
 import com.v2ray.ang.enums.PermissionType
 import com.v2ray.ang.extension.toast
 import com.v2ray.ang.handler.AnnouncementCheckWorker
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.handler.AnnouncementManager
 import com.v2ray.ang.handler.OnlineUpdateManager
 import com.v2ray.ang.handler.UpdateCheckerManager
@@ -224,10 +225,7 @@ open class MainActivity : HelperBaseComponentActivity() {
 
     private fun startV2Ray() {
         if (mainViewModel.uiState.value.selectedGuid.isNullOrEmpty()) {
-            toast(
-                "Choose a network first. / \u0db8\u0dd4\u0dbd\u0dd2\u0db1\u0dca Network " +
-                    "\u0d91\u0d9a\u0d9a\u0dca \u0dad\u0ddd\u0dbb\u0db1\u0dca\u0db1."
-            )
+            toast(NexLanguage.strings.selectNetworkFirst)
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN

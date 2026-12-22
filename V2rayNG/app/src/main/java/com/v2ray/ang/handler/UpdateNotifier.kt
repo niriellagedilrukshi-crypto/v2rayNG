@@ -29,21 +29,21 @@ object UpdateNotifier {
     private const val CHANNEL_ID = "updates_channel"
     private const val CONFIG_NOTIFICATION_ID = 15
     private const val APP_NOTIFICATION_ID = 16
-    private const val CHANNEL_NAME = "Updates / \u0dba\u0dcf\u0dc0\u0dad\u0dca\u0d9a\u0dcf\u0dbd\u0dd3\u0db1"
+
     private const val BRAND_TEAL = 0xFF00C2A8.toInt()
 
     fun notifyConfigUpdate(context: Context, version: Int): Boolean =
         notify(
             context, CONFIG_NOTIFICATION_ID, "config",
-            "\u0d85\u0dbd\u0dd4\u0dad\u0dca config update \u0d91\u0d9a\u0d9a\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dc0\u0dcf / New config update",
-            "Config v$version \u0d91\u0d9a \u0daf\u0dd0\u0db1\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dc0\u0dcf. Tap to update. / Config v$version is available."
+            NexLanguage.strings.notifConfigTitle,
+            NexLanguage.strings.notifConfigBody.format(version)
         )
 
     fun notifyAppUpdate(context: Context, build: Int): Boolean =
         notify(
             context, APP_NOTIFICATION_ID, "app",
-            "\u0d85\u0dbd\u0dd4\u0dad\u0dca app update \u0d91\u0d9a\u0d9a\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dcf / New app update",
-            "NexVPN Build $build \u0d91\u0d9a \u0daf\u0dd0\u0db1\u0dca \u0dad\u0dd2\u0dba\u0dda\u0db1\u0dc0\u0dcf. Tap to update. / NexVPN Build $build is available."
+            NexLanguage.strings.notifAppTitle,
+            NexLanguage.strings.notifAppBody.format(build)
         )
 
     fun cancelConfig(context: Context) = cancel(context, CONFIG_NOTIFICATION_ID)
@@ -108,10 +108,9 @@ object UpdateNotifier {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
             as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            CHANNEL_NAME,
+            NexLanguage.strings.updatesChannel,
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE

@@ -31,8 +31,7 @@ object AnnouncementNotifier {
     // 12/13 are taken by NotificationChannelType (core test / subscription).
     private const val NOTIFICATION_ID = 14
 
-    private const val CHANNEL_NAME = "Announcements / \u0db1\u0dd2\u0dc0\u0dda\u0daf\u0db1"
-    private const val DEFAULT_TITLE = "\u0db1\u0dd2\u0dc0\u0dda\u0daf\u0db1\u0dba / Announcement"
+
 
     // Brand teal (nexTeal in ui/mobile/compose/Theme.kt).
     private const val BRAND_TEAL = 0xFF00C2A8.toInt()
@@ -72,7 +71,7 @@ object AnnouncementNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val title = announcement.title.ifBlank { DEFAULT_TITLE }
+        val title = announcement.title.ifBlank { NexLanguage.strings.announcement }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_name)
             .setColor(BRAND_TEAL)
@@ -103,10 +102,9 @@ object AnnouncementNotifier {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
             as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            CHANNEL_NAME,
+            NexLanguage.strings.announcementsChannel,
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE

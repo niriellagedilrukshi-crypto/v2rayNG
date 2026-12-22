@@ -10,6 +10,7 @@ enum class Language(
 ) {
     AUTO("auto", "", "auto"),
     ENGLISH("en", "en", "English"),
+    SINHALA("si", "si", "සිංහල"),
     CHINA("zh-rCN", "zh-CN", "中文简体"),
     TRADITIONAL_CHINESE("zh-rTW", "zh-TW", "中文繁體"),
     VIETNAMESE("vi", "vi", "Tiếng Việt"),

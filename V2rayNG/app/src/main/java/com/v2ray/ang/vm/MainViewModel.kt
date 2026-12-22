@@ -31,6 +31,7 @@ import com.v2ray.ang.extension.matchesPattern
 import com.v2ray.ang.extension.serializable
 import com.v2ray.ang.handler.AngConfigManager
 import com.v2ray.ang.handler.MmkvManager
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.handler.SettingsManager
 import com.v2ray.ang.handler.SubscriptionUpdater
 import com.v2ray.ang.helper.MessageHelper
@@ -236,7 +237,7 @@ class MainViewModel(
             MainServiceEvent.StateRunning -> updateRunningState(true, clearTestingText = false)
             MainServiceEvent.StateNotRunning -> updateRunningState(false, clearTestingText = false)
             MainServiceEvent.StateStartSuccess -> {
-                toastSuccess(R.string.toast_services_success)
+                toastSuccess(NexLanguage.strings.serviceStarted)
                 updateRunningState(true)
             }
 
@@ -245,12 +246,7 @@ class MainViewModel(
                 if (!event.message.isNullOrBlank()) {
                     LogUtil.e(AppConfig.TAG, "Service start failure: ${event.message}")
                 }
-                toastError(
-                    "Connection failed. Try another network or check your internet.\n" +
-                        "Connect \u0dc0\u0dd9\u0db1\u0dca\u0db1 \u0db6\u0dd0\u0dbb\u0dd2 \u0dc0\u0dd4\u0dab\u0dcf. " +
-                        "\u0dc0\u0dd9\u0db1 Network \u0d91\u0d9a\u0d9a\u0dca \u0dad\u0ddd\u0dbb\u0db1\u0dca\u0db1, " +
-                        "\u0db1\u0dd0\u0dad\u0dca\u0db1\u0db8\u0dca internet \u0d91\u0d9a \u0db6\u0dbd\u0db1\u0dca\u0db1."
-                )
+                toastError(NexLanguage.strings.connectionFailed)
                 updateRunningState(false)
             }
 
@@ -348,7 +344,7 @@ class MainViewModel(
             if (result.errorMessage.isNotBlank()) {
                 LogUtil.w(AppConfig.TAG, "Connection test failed: ${result.errorMessage}")
             }
-            val detail = "failed / \u0dc4\u0dbb\u0dd2 \u0d9c\u0dd2\u0dba\u0dda \u0db1\u0dd0\u0dad"
+            val detail = NexLanguage.strings.testFailedDetail
             getString(R.string.connection_test_error, detail)
         }
 

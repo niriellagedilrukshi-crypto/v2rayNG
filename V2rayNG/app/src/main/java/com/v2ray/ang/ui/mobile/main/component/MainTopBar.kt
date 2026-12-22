@@ -29,6 +29,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.ui.mobile.compose.AppTopBar
 import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.ui.mobile.main.MainAction
@@ -92,7 +93,7 @@ fun MainTopBar(
               Box {
                   Icon(
                       painterResource(R.drawable.ic_notifications_24dp),
-                      contentDescription = "\u0db1\u0dd2\u0dc0\u0dda\u0daf\u0db1 / Announcements"
+                      contentDescription = NexLanguage.strings.announcements
                   )
                   if (hasUnseenAnnouncement) {
                       Box(

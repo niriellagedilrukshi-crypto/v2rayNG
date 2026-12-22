@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.ui.mobile.compose.nexBackgroundBrush
 import com.v2ray.ang.ui.mobile.compose.nexBlue
 import com.v2ray.ang.ui.mobile.compose.nexGlass
@@ -169,23 +170,18 @@ fun MainHome(
             onDismissRequest = { showNoConfigDialog = false },
             shape = RoundedCornerShape(24.dp),
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("No network selected") },
+            title = { Text(NexLanguage.strings.noNetworkSelected) },
             text = {
-                Text(
-                    "Choose a network first, then tap the power button.\n" +
-                        "\u0db8\u0dd4\u0dbd\u0dd2\u0db1\u0dca Network \u0d91\u0d9a\u0d9a\u0dca " +
-                        "\u0dad\u0ddd\u0dbb\u0db1\u0dca\u0db1. \u0d8a\u0da7 \u0db4\u0dc3\u0dca\u0dc3\u0dda " +
-                        "power button \u0d91\u0d9a \u0d94\u0db6\u0db1\u0dca\u0db1."
-                )
+Text(NexLanguage.strings.chooseNetworkFirstBody)
             },
             confirmButton = {
                 TextButton(onClick = {
                     showNoConfigDialog = false
                     onOpenNetworkList()
-                }) { Text("Choose network") }
+                }) { Text(NexLanguage.strings.chooseNetwork) }
             },
             dismissButton = {
-                TextButton(onClick = { showNoConfigDialog = false }) { Text("OK") }
+                TextButton(onClick = { showNoConfigDialog = false }) { Text(NexLanguage.strings.ok) }
             }
         )
     }
@@ -223,7 +219,7 @@ fun MainHome(
             verticalArrangement = if (scrollable) Arrangement.Top else Arrangement.SpaceBetween
         ) {
             Text(
-                text = "DURATION",
+                text = NexLanguage.strings.duration,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp,
@@ -276,11 +272,10 @@ fun MainHome(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "N",
-                            fontSize = (emblemSize.value * 0.43f).sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = nexTeal
+                        androidx.compose.foundation.Image(
+                            painter = painterResource(R.drawable.ic_launcher_foreground),
+                            contentDescription = null,
+                            modifier = Modifier.size(emblemSize * 0.62f)
                         )
                         Text(
                             text = "NexVPN",
@@ -316,7 +311,7 @@ fun MainHome(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (isRunning) "Connected" else "Disconnected",
+                        text = if (isRunning) NexLanguage.strings.connected else NexLanguage.strings.disconnected,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = if (isRunning) nexTeal else nexRed
@@ -338,18 +333,12 @@ fun MainHome(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "No configs yet. Tap Config Update to get configs.",
+                            text = NexLanguage.strings.noConfigsYet,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center
                         )
-                        Text(
-                            text = "Config \u0db1\u0dd0\u0dad. Config Update \u0d94\u0db6\u0dbd\u0dcf config \u0d9c\u0db1\u0dca\u0db1.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(8.dp))
+Spacer(Modifier.height(8.dp))
                         Button(
                             onClick = onConfigUpdate,
                             shape = RoundedCornerShape(50),
@@ -401,7 +390,7 @@ fun MainHome(
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = selectedName?.takeIf { it.isNotBlank() } ?: "Select a network",
+                            text = selectedName?.takeIf { it.isNotBlank() } ?: NexLanguage.strings.selectNetwork,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -409,15 +398,13 @@ fun MainHome(
                         )
                         val pingPart = when {
                             selectedPingMillis > 0 -> "${selectedPingMillis} ms"
-                            selectedPingMillis < 0 -> "timeout"
+                            selectedPingMillis < 0 -> NexLanguage.strings.timeout
                             else -> null
                         }
-                        val sub = listOfNotNull(
-                            selectedProtocol?.takeIf { it.isNotBlank() },
-                            pingPart
-                        ).joinToString(" \u00b7 ")
+                        // Ping only - protocol (e.g. VLESS) means nothing to users.
+                        val sub = pingPart.orEmpty()
                         Text(
-                            text = sub.ifBlank { "Tap to choose / \u0dad\u0ddd\u0dbb\u0db1\u0dca\u0db1 tap \u0d9a\u0dbb\u0db1\u0dca\u0db1" },
+                            text = sub.ifBlank { NexLanguage.strings.tapToChoose },
                             style = MaterialTheme.typography.bodySmall,
                             color = when {
                                 selectedPingMillis < 0 -> nexRed
@@ -438,7 +425,7 @@ fun MainHome(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_back_24dp),
-                            contentDescription = "Open network list",
+                            contentDescription = NexLanguage.strings.openNetworkList,
                             tint = nexTeal,
                             modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = 180f }
                         )
@@ -461,7 +448,7 @@ fun MainHome(
                 ) {
                     SpeedColumn(
                         arrow = "\u2193",
-                        label = "Download",
+                        label = NexLanguage.strings.download,
                         speed = downloadSpeed,
                         total = downloadBytes,
                         color = nexTeal,
@@ -470,7 +457,7 @@ fun MainHome(
                     Box(Modifier.width(1.dp).height(52.dp).background(nexGlassBorder))
                     SpeedColumn(
                         arrow = "\u2191",
-                        label = "Upload",
+                        label = NexLanguage.strings.upload,
                         speed = uploadSpeed,
                         total = uploadBytes,
                         color = nexBlue,
@@ -524,7 +511,7 @@ fun MainHome(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_power_24dp),
-                        contentDescription = if (isRunning) "Disconnect" else "Connect",
+                        contentDescription = if (isRunning) NexLanguage.strings.tapToDisconnect else NexLanguage.strings.tapToConnect,
                         tint = when {
                             isRunning -> Color.White
                             !powerEnabled -> Color(0xFF6B7A76)
@@ -537,10 +524,10 @@ fun MainHome(
             Spacer(Modifier.height(7.dp))
             Text(
                 text = when {
-                    isRunning -> "Tap to disconnect"
-                    !hasConfigs -> "Get configs first / \u0db8\u0dd4\u0dbd\u0dd2\u0db1\u0dca config \u0d9c\u0db1\u0dca\u0db1"
-                    !hasSelectedConfig -> "Select a network first / \u0db8\u0dd4\u0dbd\u0dd2\u0db1\u0dca Network \u0d91\u0d9a\u0d9a\u0dca \u0dad\u0ddd\u0dbb\u0db1\u0dca\u0db1"
-                    else -> "Tap to connect"
+                    isRunning -> NexLanguage.strings.tapToDisconnect
+                    !hasConfigs -> NexLanguage.strings.getConfigsFirst
+                    !hasSelectedConfig -> NexLanguage.strings.selectNetworkFirst
+                    else -> NexLanguage.strings.tapToConnect
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (powerEnabled) MaterialTheme.colorScheme.onSurfaceVariant else nexAmber,
@@ -576,7 +563,7 @@ private fun SpeedColumn(
             maxLines = 1
         )
         Text(
-            text = "Total ${formatBytes(total)}",
+            text = "${NexLanguage.strings.total} ${formatBytes(total)}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1

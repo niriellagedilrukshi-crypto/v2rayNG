@@ -129,6 +129,7 @@ android {
         generateLocaleConfig = true
         localeFilters += listOf(
             "en",
+            "si",
             "zh-rCN",
             "zh-rTW",
             "vi",

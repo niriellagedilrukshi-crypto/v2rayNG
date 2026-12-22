@@ -84,8 +84,7 @@ object OnlineUpdateManager {
 
         val text = fetchConfigText()
         if (text.isNullOrBlank()) {
-            return failure("Check your internet connection and try again. / " +
-                    "Internet connection \u0d91\u0d9a \u0db6\u0dbd\u0dbd\u0dcf \u0d86\u0bba\u0dd9\u0dad\u0dca try \u0d9a\u0dbb\u0db1\u0dca\u0db1.")
+            return failure(NexLanguage.strings.configCheckInternet)
         }
 
         val hash = sha256(text)
@@ -93,7 +92,7 @@ object OnlineUpdateManager {
             applyConfigText(text, hash, now)
         } catch (e: Exception) {
             LogUtil.e(AppConfig.TAG, "Online update failed", e)
-            failure("Please try again in a little while. / \u0da7\u0dd2\u0d9a\u0d9a\u0dd2\u0db1\u0dca \u0d86\u0bba\u0dd9\u0dad\u0dca try \u0d9a\u0dbb\u0db1\u0dca\u0db1.")
+            failure(NexLanguage.strings.configTryLater)
         }
     }
 
@@ -193,15 +192,13 @@ object OnlineUpdateManager {
         // has succeeded, so a bad file can never wipe existing configs.
         val (count, _) = AngConfigManager.importBatchConfig(text, "", true)
         if (count <= 0) {
-            return failure("The config list was not valid. Try again later. / " +
-                "Config list \u0d91\u0d9a \u0dc4\u0dbb\u0dd2 \u0db1\u0dd0\u0dad. \u0da7\u0dd2\u0d9a\u0d9a\u0dd2\u0db1\u0dca \u0d86\u0bba\u0dd9\u0dad\u0dca try \u0d9a\u0dbb\u0db1\u0dca\u0db1.")
+            return failure(NexLanguage.strings.configListInvalid)
         }
 
         val after = MmkvManager.decodeServerList(groupId)
         val newGuids = after.filter { it !in before }
         if (newGuids.isEmpty()) {
-            return failure("The config list was not valid. Try again later. / " +
-                "Config list \u0d91\u0d9a \u0dc4\u0dbb\u0dd2 \u0db1\u0dd0\u0dad. \u0da7\u0dd2\u0d9a\u0d9a\u0dd2\u0db1\u0dca \u0d86\u0bba\u0dd9\u0dad\u0dca try \u0d9a\u0dbb\u0db1\u0dca\u0db1.")
+            return failure(NexLanguage.strings.configListInvalid)
         }
 
         // Remove exactly the configs the previous online update added.
@@ -237,7 +234,7 @@ object OnlineUpdateManager {
             success = true,
             changed = true,
             count = newGuids.size,
-            message = "Updated ${newGuids.size} config(s). / Config ${newGuids.size}\u0d9a\u0dca update \u0dc0\u0dd4\u0dab\u0dcf."
+            message = NexLanguage.strings.configsUpdated.format(newGuids.size)
         )
     }
 
@@ -246,9 +243,9 @@ object OnlineUpdateManager {
             success = false,
             changed = false,
             count = 0,
-            message = "Update failed. Existing configs were kept.\n" +
-                "Update \u0d91\u0d9a \u0dc4\u0dbb\u0dd2 \u0d9c\u0dd2\u0dba\u0dda \u0db1\u0dd0\u0dad. " +
-                "\u0dad\u0dd2\u0db6\u0dd4\u0dab\u0dd4 config \u0d91\u0dc4ෙමම \u0dadියෙනවා.\n\n$reason"
+            message = NexLanguage.strings.configUpdateFailed + "
+
+" + reason
         )
 
     /** Fetches via the local proxy first (works when the tunnel is up and the

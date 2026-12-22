@@ -44,6 +44,7 @@ import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import androidx.core.content.FileProvider
 import com.v2ray.ang.util.Utils
 import java.io.File
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.handler.UpdateCheckerManager
 import com.v2ray.ang.handler.UpdateNotifier
 import com.v2ray.ang.vm.CheckUpdateViewModel
@@ -117,7 +118,7 @@ fun CheckUpdateScreen(
         contentWindowInsets = WindowInsets(0),
         topBar = {
             AppTopBar(
-                title = stringResource(R.string.update_check_for_update),
+                title = NexLanguage.strings.checkForUpdate,
                 onBackClick = onBackClick,
                 isLoading = isLoading
             )
@@ -131,7 +132,7 @@ fun CheckUpdateScreen(
         ) {
             SettingsMenuItem(
                 icon = painterResource(R.drawable.ic_check_update_24dp),
-                title = stringResource(R.string.update_check_for_update),
+                title = NexLanguage.strings.checkForUpdate,
                 onClick = { viewModel.checkForUpdates() }
             )
             VersionInfoBlock(versionText = viewModel.versionText)
@@ -144,7 +145,7 @@ fun CheckUpdateScreen(
         AlertDialog(
             shape = RoundedCornerShape(24.dp),
             onDismissRequest = { viewModel.dismissUpdateDialog() },
-            title = { Text(stringResource(R.string.update_new_version_found, result.latestVersion ?: "")) },
+            title = { Text(NexLanguage.strings.newVersionFound.format(result.latestVersion ?: "")) },
             text = {
                 val scrollState = rememberScrollState()
                 Text(
@@ -164,12 +165,12 @@ fun CheckUpdateScreen(
                         showInstallPermissionDialog = true
                     }
                 }) {
-                    Text(stringResource(R.string.update_now))
+                    Text(NexLanguage.strings.updateNow)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissUpdateDialog() }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(NexLanguage.strings.cancel)
                 }
             },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -180,24 +181,21 @@ fun CheckUpdateScreen(
         AlertDialog(
             shape = RoundedCornerShape(24.dp),
             onDismissRequest = { showInstallPermissionDialog = false },
-            title = { Text("Allow installs") },
+            title = { Text(NexLanguage.strings.allowInstalls) },
             text = {
                 Text(
-                    "To update NexVPN from inside the app, Android needs your " +
-                        "permission to install apps from NexVPN. Tap Open settings, " +
-                        "turn on \"Allow from this source\", then come back and " +
-                        "tap Check for update again."
+NexLanguage.strings.allowInstallsBody
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     showInstallPermissionDialog = false
                     openInstallPermissionSettings(context)
-                }) { Text("Open settings") }
+                }) { Text(NexLanguage.strings.openSettings) }
             },
             dismissButton = {
                 TextButton(onClick = { showInstallPermissionDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
+                    Text(NexLanguage.strings.cancel)
                 }
             },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -209,7 +207,7 @@ fun CheckUpdateScreen(
             AlertDialog(
             shape = RoundedCornerShape(24.dp),
                 onDismissRequest = { },
-                title = { Text("Downloading update") },
+                title = { Text(NexLanguage.strings.downloadingUpdate) },
                 text = {
                     Column {
                         LinearProgressIndicator(
@@ -227,7 +225,7 @@ fun CheckUpdateScreen(
                 confirmButton = { },
                 dismissButton = {
                     TextButton(onClick = { viewModel.cancelDownload() }) {
-                        Text(stringResource(R.string.action_cancel))
+                        Text(NexLanguage.strings.cancel)
                     }
                 },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -237,11 +235,11 @@ fun CheckUpdateScreen(
             AlertDialog(
             shape = RoundedCornerShape(24.dp),
                 onDismissRequest = { viewModel.clearDownloadState() },
-                title = { Text("Update download failed") },
+                title = { Text(NexLanguage.strings.downloadFailedTitle) },
                 text = {
                     Text(
-                        (downloadState.error ?: "Something went wrong.") +
-                            "\n\nYou can download the update in your browser instead."
+                        NexLanguage.strings.somethingWrong +
+                            "\n\n" + NexLanguage.strings.browserInstead
                     )
                 },
                 confirmButton = {
@@ -249,11 +247,11 @@ fun CheckUpdateScreen(
                         val url = updateResult?.downloadUrl
                         viewModel.clearDownloadState()
                         url?.let { Utils.openUri(context, it) }
-                    }) { Text("Open in browser") }
+                    }) { Text(NexLanguage.strings.openInBrowser) }
                 },
                 dismissButton = {
                     TextButton(onClick = { viewModel.clearDownloadState() }) {
-                        Text(stringResource(R.string.action_cancel))
+                        Text(NexLanguage.strings.cancel)
                     }
                 },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh

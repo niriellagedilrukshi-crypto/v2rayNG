@@ -95,7 +95,7 @@ object NotificationManager {
         mBuilder = NotificationCompat.Builder(service, channelId)
             .setSmallIcon(R.drawable.ic_stat_name)
             .setContentTitle(currentConfig?.remarks ?: service.getString(R.string.app_name))
-            .setContentText("Connected")
+            .setContentText(NexLanguage.strings.connected)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .setShowWhen(false)
@@ -103,12 +103,12 @@ object NotificationManager {
             .setContentIntent(contentPendingIntent)
             .addAction(
                 R.drawable.ic_power_24dp,
-                "Disconnect",
+                NexLanguage.strings.tapToDisconnect,
                 stopV2RayPendingIntent
             )
             .addAction(
                 R.drawable.ic_restore_24dp,
-                service.getString(R.string.title_service_restart),
+                NexLanguage.strings.restartService,
                 restartV2RayPendingIntent
             )
 

@@ -1,0 +1,356 @@
+package com.v2ray.ang.handler
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+enum class NexLang(val code: String) { EN("en"), SI("si") }
+
+/**
+ * NexVPN UI language: Sinhala or English only (Tharuka, 2026-12-22).
+ * Persisted in MMKV under [KEY]; absence of the key means the picker
+ * has not been shown yet (first open, or first open after the upgrade
+ * that introduced it). [current] is Compose state so visible UI
+ * recomposes immediately when the language changes; non-Compose
+ * callers (notifications, managers) read [strings] at use time.
+ */
+object NexLanguage {
+    const val KEY = "nexvpn_language"
+
+    var current: NexLang by mutableStateOf(load())
+        private set
+
+    private fun load(): NexLang =
+        if (runCatching { MmkvManager.decodeSettingsString(KEY) }.getOrNull() == NexLang.SI.code) {
+            NexLang.SI
+        } else {
+            NexLang.EN
+        }
+
+    fun hasChosen(): Boolean =
+        runCatching { MmkvManager.decodeSettingsString(KEY) }.getOrNull() != null
+
+    fun set(lang: NexLang) {
+        MmkvManager.encodeSettings(KEY, lang.code)
+        current = lang
+        // Keep Android per-app locale in sync so resource strings
+        // (values-si) and system UI follow the same choice. This may
+        // recreate the activity; the choice is already persisted.
+        runCatching { AppLocaleManager.setApplicationLanguage(lang.code) }
+    }
+
+    val strings: NexStrings
+        get() = if (current == NexLang.SI) NexStringsSi else NexStringsEn
+
+    /** Pick the Sinhala or English variant of an existing string pair. */
+    fun pick(si: String, en: String): String = if (current == NexLang.SI) si else en
+}
+
+data class NexStrings(
+    val ok: String,
+    val cancel: String,
+    val close: String,
+    val loading: String,
+    val later: String,
+    val updateNow: String,
+    // Home
+    val duration: String,
+    val connected: String,
+    val disconnected: String,
+    val download: String,
+    val upload: String,
+    val total: String,
+    val tapToConnect: String,
+    val tapToDisconnect: String,
+    val getConfigsFirst: String,
+    val selectNetworkFirst: String,
+    val selectNetwork: String,
+    val tapToChoose: String,
+    val openNetworkList: String,
+    val noNetworkSelected: String,
+    val chooseNetworkFirstBody: String,
+    val chooseNetwork: String,
+    val noConfigsYet: String,
+    val updating: String,
+    val timeout: String,
+    // Network sheet
+    val network: String,
+    val searchNetworkName: String,
+    val recommended: String,
+    val allNetworks: String,
+    val noNetworksYet: String,
+    val tapConfigUpdateToGetConfigs: String,
+    val noRecommendedNetworks: String,
+    val noNetworksFound: String,
+    val configUpdated: String, // "Config: %s · Updated %s"
+    // Dashboard / drawer
+    val dashboard: String,
+    val checkForUpdate: String,
+    val problemReport: String,
+    val help: String,
+    val language: String,
+    val clearData: String,
+    val exit: String,
+    // Dialogs / popups
+    val updatingConfigs: String,
+    val announcement: String,
+    val announcements: String,
+    val noAnnouncement: String,
+    val appUpdateTitle: String,
+    val appUpdateBody: String, // %d build
+    val configUpdateTitle: String,
+    val configUpdateBody: String, // %d version
+    // Guide / tour / help chrome
+    val welcome: String,
+    val guideStep1: String,
+    val guideStep2: String,
+    val guideStep3: String,
+    val start: String,
+    val replayTour: String,
+    val havingProblem: String,
+    val next: String,
+    val done: String,
+    val skip: String,
+    val back: String,
+    val playProtectNote: String,
+    val runConfigUpdate: String,
+    val checkUpdateAction: String,
+    // Check update screen
+    val newVersionFound: String, // %s
+    val alreadyLatest: String,
+    val allowInstalls: String,
+    val allowInstallsBody: String,
+    val openSettings: String,
+    val downloadingUpdate: String,
+    val downloadFailedTitle: String,
+    val somethingWrong: String,
+    val browserInstead: String,
+    val openInBrowser: String,
+    // Errors / toasts / notifications
+    val connectionFailed: String,
+    val serviceStarted: String,
+    val success: String,
+    val failure: String,
+    val testFailedDetail: String,
+    val configCheckInternet: String,
+    val configTryLater: String,
+    val configListInvalid: String,
+    val configsUpdated: String, // %d
+    val configUpdateFailed: String, // %s reason appended after
+    val notifConfigTitle: String,
+    val notifConfigBody: String, // %d
+    val notifAppTitle: String,
+    val notifAppBody: String, // %d
+    val updatesChannel: String,
+    val announcementsChannel: String,
+    val restartService: String,
+    val deleteAllConfirm: String,
+    val deleteDuplicateConfirm: String,
+    val deleteInvalidConfirm: String,
+    val deleteProfileConfirm: String
+)
+
+private val NexStringsEn = NexStrings(
+    ok = "OK",
+    cancel = "Cancel",
+    close = "Close",
+    loading = "Loading…",
+    later = "Later",
+    updateNow = "Update now",
+    duration = "DURATION",
+    connected = "Connected",
+    disconnected = "Disconnected",
+    download = "Download",
+    upload = "Upload",
+    total = "Total",
+    tapToConnect = "Tap to connect",
+    tapToDisconnect = "Tap to disconnect",
+    getConfigsFirst = "Get configs first",
+    selectNetworkFirst = "Select a network first",
+    selectNetwork = "Select a network",
+    tapToChoose = "Tap to choose",
+    openNetworkList = "Open network list",
+    noNetworkSelected = "No network selected",
+    chooseNetworkFirstBody = "Choose a network first, then tap the power button.",
+    chooseNetwork = "Choose network",
+    noConfigsYet = "No configs yet. Tap Config Update to get configs.",
+    updating = "Updating…",
+    timeout = "timeout",
+    network = "Network",
+    searchNetworkName = "Search network name",
+    recommended = "Recommended",
+    allNetworks = "All Networks",
+    noNetworksYet = "No networks yet",
+    tapConfigUpdateToGetConfigs = "Tap Config Update to get configs.",
+    noRecommendedNetworks = "No recommended networks yet. Tap Config Update.",
+    noNetworksFound = "No networks found",
+    configUpdated = "Config: %s · Updated %s",
+    dashboard = "Dashboard",
+    checkForUpdate = "Check for update",
+    problemReport = "Problem report",
+    help = "Help",
+    language = "Language",
+    clearData = "Clear Data",
+    exit = "Exit",
+    updatingConfigs = "Updating configs…",
+    announcement = "Announcement",
+    announcements = "Announcements",
+    noAnnouncement = "No announcement right now.",
+    appUpdateTitle = "New app update available",
+    appUpdateBody = "NexVPN Build %d is available. Update now?",
+    configUpdateTitle = "New config update available",
+    configUpdateBody = "Config v%d is available. Update to get the latest configs.",
+    welcome = "Welcome to NexVPN",
+    guideStep1 = "Tap Config Update to get configs",
+    guideStep2 = "Choose a network",
+    guideStep3 = "Tap the power button to connect",
+    start = "Start",
+    replayTour = "Replay tour",
+    havingProblem = "Having a problem?",
+    next = "Next",
+    done = "Done",
+    skip = "Skip",
+    back = "Back",
+    playProtectNote = "Updating while connected is fine: the download needs internet, " +
+        "the VPN may disconnect for a moment during install, then reconnect after - " +
+        "your configs stay. If Google Play Protect says 'App scan recommended', " +
+        "that is normal for apps outside Play Store - tap 'Install without scanning'.",
+    runConfigUpdate = "Run Config Update",
+    checkUpdateAction = "Check for update",
+    newVersionFound = "New version found: %s",
+    alreadyLatest = "Already on the latest version",
+    allowInstalls = "Allow installs",
+    allowInstallsBody = "To update NexVPN from inside the app, Android needs your " +
+        "permission to install apps from NexVPN. Tap Open settings, " +
+        "turn on \"Allow from this source\", then come back and " +
+        "tap Check for update again.",
+    openSettings = "Open settings",
+    downloadingUpdate = "Downloading update",
+    downloadFailedTitle = "Update download failed",
+    somethingWrong = "Something went wrong.",
+    browserInstead = "You can download the update in your browser instead.",
+    openInBrowser = "Open in browser",
+    connectionFailed = "Connection failed. Try another network or check your internet.",
+    serviceStarted = "Connected",
+    success = "Success",
+    failure = "Failure",
+    testFailedDetail = "failed",
+    configCheckInternet = "Check your internet connection and try again.",
+    configTryLater = "Please try again in a little while.",
+    configListInvalid = "The config list was not valid. Try again later.",
+    configsUpdated = "Updated %d config(s).",
+    configUpdateFailed = "Update failed. Existing configs were kept.",
+    notifConfigTitle = "New config update",
+    notifConfigBody = "Config v%d is available. Tap to update.",
+    notifAppTitle = "New app update",
+    notifAppBody = "NexVPN Build %d is available. Tap to update.",
+    updatesChannel = "Updates",
+    announcementsChannel = "Announcements",
+    restartService = "Restart",
+    deleteAllConfirm = "Delete all configs currently shown? You can get them back with Config Update.",
+    deleteDuplicateConfirm = "Delete duplicate configs currently shown?",
+    deleteInvalidConfirm = "Please test the configs first. Delete invalid configs currently shown?",
+    deleteProfileConfirm = "Delete this config?"
+)
+
+private val NexStringsSi = NexStrings(
+    ok = "හරි",
+    cancel = "අවලංගු කරන්න",
+    close = "වහන්න",
+    loading = "පූරණය වෙනවා…",
+    later = "පස්සේ",
+    updateNow = "දැන් update කරන්න",
+    duration = "කාලය",
+    connected = "Connect වෙලා",
+    disconnected = "Disconnect වෙලා",
+    download = "Download",
+    upload = "Upload",
+    total = "එකතුව",
+    tapToConnect = "Connect වෙන්න ඔබන්න",
+    tapToDisconnect = "Disconnect වෙන්න ඔබන්න",
+    getConfigsFirst = "මුලින් config ගන්න",
+    selectNetworkFirst = "මුලින් network එකක් තෝරන්න",
+    selectNetwork = "Network එකක් තෝරන්න",
+    tapToChoose = "තෝරන්න ඔබන්න",
+    openNetworkList = "Network list එක අරින්න",
+    noNetworkSelected = "Network එකක් තෝරලා නැහැ",
+    chooseNetworkFirstBody = "මුලින් network එකක් තෝරන්න. ඊට පස්සේ power button එක ඔබන්න.",
+    chooseNetwork = "Network එක තෝරන්න",
+    noConfigsYet = "Config නැහැ. Config Update ඔබලා config ගන්න.",
+    updating = "Update වෙනවා…",
+    timeout = "timeout",
+    network = "Network",
+    searchNetworkName = "Network නම හොයන්න",
+    recommended = "නිර්දේශිත",
+    allNetworks = "සියලුම network",
+    noNetworksYet = "තවම network නැහැ",
+    tapConfigUpdateToGetConfigs = "Config ගන්න Config Update ඔබන්න.",
+    noRecommendedNetworks = "තවම නිර්දේශිත network නැහැ. Config Update ඔබන්න.",
+    noNetworksFound = "Network හමු වුණේ නැහැ",
+    configUpdated = "Config: %s · Update කළේ %s",
+    dashboard = "Dashboard",
+    checkForUpdate = "Update තියේද බලන්න",
+    problemReport = "ගැටලු වාර්තාව",
+    help = "උපදෙස්",
+    language = "භාෂාව",
+    clearData = "Data මකන්න",
+    exit = "ඉවත් වෙන්න",
+    updatingConfigs = "Config update වෙනවා…",
+    announcement = "නිවේදනය",
+    announcements = "නිවේදන",
+    noAnnouncement = "දැනට නිවේදනයක් නැහැ.",
+    appUpdateTitle = "අලුත් app update එකක් තියෙනවා",
+    appUpdateBody = "NexVPN Build %d එක දැන් තියෙනවා. Update කරන්න කැමතිද?",
+    configUpdateTitle = "අලුත් config update එකක් තියෙනවා",
+    configUpdateBody = "Config v%d එක දැන් තියෙනවා. Update කළාම අලුත්ම config ටික එනවා.",
+    welcome = "NexVPN වෙත සාදරයෙන් පිළිගන්නවා",
+    guideStep1 = "Config Update ඔබලා config ගන්න",
+    guideStep2 = "Network එකක් තෝරන්න",
+    guideStep3 = "Power button එක ඔබලා connect වෙන්න",
+    start = "පටන් ගන්න",
+    replayTour = "App එක පෙන්නන tour එක ආයෙ බලන්න",
+    havingProblem = "ප්‍රශ්නයක් තියෙනවද?",
+    next = "ඊළඟ",
+    done = "හරි",
+    skip = "මඟ හරින්න",
+    back = "ආපසු",
+    playProtectNote = "Connect වෙලා ඉද්දිම update කරන්න පුළුවන්: download කරන්න internet ඕනේ, " +
+        "install වෙනකොට VPN එක මොහොතකට disconnect වෙන්න පුළුවන්, ඉවර වුණාම ආයෙ connect වෙන්න - " +
+        "config ටික එහෙමම තියෙනවා. 'App scan recommended' කියලා ආවොත්, ඒක Play Store එකෙන් " +
+        "පිට app වලට සාමාන්‍ය දෙයක් - 'Install without scanning' ඔබන්න.",
+    runConfigUpdate = "Config Update කරන්න",
+    checkUpdateAction = "Update තියේද බලන්න",
+    newVersionFound = "අලුත් version එකක් තියෙනවා: %s",
+    alreadyLatest = "දැනටමත් අලුත්ම version එකේ ඉන්නේ",
+    allowInstalls = "Install කරන්න අවසර දෙන්න",
+    allowInstallsBody = "App එක ඇතුළෙන්ම NexVPN update කරන්න, NexVPN එකෙන් app install " +
+        "කරන්න Android එකට ඔබේ අවසරය ඕනේ. Settings අරින්න ඔබලා, " +
+        "\"Allow from this source\" on කරලා, ආපහු ඇවිත් update තියේද ආයෙ බලන්න.",
+    openSettings = "Settings අරින්න",
+    downloadingUpdate = "Update එක download වෙනවා",
+    downloadFailedTitle = "Update එක download වුණේ නැහැ",
+    somethingWrong = "මොකක් හරි අවුලක් වුණා.",
+    browserInstead = "ඒ වෙනුවට browser එකෙන් update එක download කරන්න පුළුවන්.",
+    openInBrowser = "Browser එකේ අරින්න",
+    connectionFailed = "Connect වෙන්න බැරි වුණා. වෙන network එකක් තෝරන්න, නැත්නම් internet එක බලන්න.",
+    serviceStarted = "Connect වුණා",
+    success = "සාර්ථකයි",
+    failure = "අසාර්ථකයි",
+    testFailedDetail = "හරි ගියේ නැහැ",
+    configCheckInternet = "Internet connection එක බලලා ආයෙත් try කරන්න.",
+    configTryLater = "ටිකකින් ආයෙත් try කරන්න.",
+    configListInvalid = "Config list එක හරි නැහැ. ටිකකින් ආයෙත් try කරන්න.",
+    configsUpdated = "Config %dක් update වුණා.",
+    configUpdateFailed = "Update එක හරි ගියේ නැහැ. තිබුණු config එහෙමම තියෙනවා.",
+    notifConfigTitle = "අලුත් config update එකක් තියෙනවා",
+    notifConfigBody = "Config v%d එක දැන් තියෙනවා. Update කරන්න ඔබන්න.",
+    notifAppTitle = "අලුත් app update එකක් තියෙනවා",
+    notifAppBody = "NexVPN Build %d එක දැන් තියෙනවා. Update කරන්න ඔබන්න.",
+    updatesChannel = "යාවත්කාලීන",
+    announcementsChannel = "නිවේදන",
+    restartService = "ආයෙ පටන් ගන්න",
+    deleteAllConfirm = "දැන් පේන config ඔක්කොම මකන්නද? Config Update එකෙන් ආයෙ ගන්න පුළුවන්.",
+    deleteDuplicateConfirm = "දැන් පේන duplicate config මකන්නද?",
+    deleteInvalidConfirm = "මුලින් config test කරන්න. දැන් පේන invalid config මකන්නද?",
+    deleteProfileConfirm = "මේ config එක මකන්නද?"
+)

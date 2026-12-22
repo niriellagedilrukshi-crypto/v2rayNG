@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.v2ray.ang.R
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.dto.LocateTarget
 import com.v2ray.ang.dto.entities.ProfileItem
 import com.v2ray.ang.dto.entities.ServersCache
@@ -193,7 +194,7 @@ fun GroupPagerPage(
     }
     ServerListPage(
         emptyText = if (onlyRecommended) {
-            "No recommended networks yet. Tap Config Update."
+            NexLanguage.strings.noRecommendedNetworks
         } else {
             null
         },
@@ -240,7 +241,7 @@ private fun ServerListPage(
         if (rows.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    emptyText ?: if (canReorder) "No networks yet" else "No networks found",
+                    emptyText ?: if (canReorder) NexLanguage.strings.noNetworksYet else NexLanguage.strings.noNetworksFound,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -421,7 +422,7 @@ private fun ServerListItem(
 ) {
     val pingText = when {
         row.testDelayMillis > 0L -> "${row.testDelayMillis} ms"
-        row.testDelayMillis < 0L -> "timeout"
+        row.testDelayMillis < 0L -> NexLanguage.strings.timeout
         else -> null
     }
     val selectedStateDescription = if (isSelected) {
@@ -513,7 +514,7 @@ private fun ServerListItem(
                         .padding(horizontal = 10.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        "Connected",
+                        NexLanguage.strings.connected,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF00C2A8)

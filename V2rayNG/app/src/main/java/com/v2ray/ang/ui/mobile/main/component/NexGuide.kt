@@ -53,6 +53,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.v2ray.ang.handler.NexLang
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.ui.mobile.compose.nexTeal
 import kotlin.math.roundToInt
 
@@ -120,8 +122,8 @@ private val tourSteps = listOf(
         NexTourTarget.MENU,
         "Dashboard",
         "Dashboard එක",
-        "Open the dashboard for Online Update, Check for update, Help and Exit.",
-        "Online Update, Check for update, Help සහ Exit තියෙන්නේ " +
+        "Open the dashboard for Config Update, Check for update, Help, Language and Exit.",
+        "Config Update, update බලන එක, උපදෙස්, භාෂාව සහ ඉවත් වීම තියෙන්නේ " +
             "dashboard එකේ. ඒක අරින්න මෙතන ඔබන්න."
     )
 )
@@ -236,17 +238,16 @@ fun NexSpotlightTour(
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                "${current.titleSi} / ${current.titleEn}",
+                NexLanguage.pick(current.titleSi, current.titleEn),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = nexTextPrimary
             )
             Spacer(Modifier.height(6.dp))
-            Text(current.bodySi, style = MaterialTheme.typography.bodyMedium, color = nexTextPrimary)
             Text(
-                current.bodyEn,
-                style = MaterialTheme.typography.bodySmall,
-                color = nexTextSecondary
+                NexLanguage.pick(current.bodySi, current.bodyEn),
+                style = MaterialTheme.typography.bodyMedium,
+                color = nexTextPrimary
             )
             Spacer(Modifier.height(14.dp))
             // Next/Done full-width on its own line so it never squeezes
@@ -264,8 +265,8 @@ fun NexSpotlightTour(
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
                 Text(
-                    if (step >= tourSteps.lastIndex) "Done / හරි"
-                    else "Next / ඊළඟ",
+                    if (step >= tourSteps.lastIndex) NexLanguage.strings.done
+                    else NexLanguage.strings.next,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false
@@ -276,12 +277,12 @@ fun NexSpotlightTour(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onFinish) {
-                    Text("Skip / මඟ හරින්න", maxLines = 1, softWrap = false)
+                    Text(NexLanguage.strings.skip, maxLines = 1, softWrap = false)
                 }
                 Spacer(Modifier.weight(1f))
                 if (step > 0) {
                     TextButton(onClick = { onStepChange(step - 1) }) {
-                        Text("Back / ආපසු", maxLines = 1, softWrap = false)
+                        Text(NexLanguage.strings.back, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -301,38 +302,28 @@ fun NexGuideDialog(onDismiss: () -> Unit) {
         shape = RoundedCornerShape(26.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
-            Column {
-                Text(
-                    "Welcome to NexVPN",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = nexTextPrimary
-                )
-                Text(
-                    "NexVPN වෙත සාදරයෙන් පිළිගන්නවා",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = nexTextSecondary
-                )
-            }
+            Text(
+                NexLanguage.strings.welcome,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = nexTextPrimary
+            )
         },
         text = {
             Column {
                 GuideStep(
                     number = "1",
-                    english = "Tap Config Update to get configs",
-                    sinhala = "Config Update ඔබලා config ගන්න"
+                    text = NexLanguage.strings.guideStep1
                 )
                 Spacer(Modifier.height(14.dp))
                 GuideStep(
                     number = "2",
-                    english = "Choose a network",
-                    sinhala = "Network එකක් තෝරන්න"
+                    text = NexLanguage.strings.guideStep2
                 )
                 Spacer(Modifier.height(14.dp))
                 GuideStep(
                     number = "3",
-                    english = "Tap the power button to connect",
-                    sinhala = "Power button එක ඔබලා connect වෙන්න"
+                    text = NexLanguage.strings.guideStep3
                 )
                 Spacer(Modifier.height(16.dp))
                 PlayProtectNote()
@@ -348,7 +339,7 @@ fun NexGuideDialog(onDismiss: () -> Unit) {
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Start / පටන් ගන්න", fontWeight = FontWeight.Bold)
+                Text(NexLanguage.strings.start, fontWeight = FontWeight.Bold)
             }
         }
     )
@@ -379,7 +370,7 @@ private val helpProblems = listOf(
                 "Restart the phone and try again."
         ),
         action = HelpAction.CONFIG_UPDATE,
-        actionLabel = "Config Update කරන්න / Run Config Update"
+        actionLabel = null
     ),
     HelpProblem(
         titleSi = "Connect වෙන්නේ නෑ",
@@ -397,7 +388,7 @@ private val helpProblems = listOf(
                 "Close the app, open it again and connect."
         ),
         action = HelpAction.CONFIG_UPDATE,
-        actionLabel = "Config Update කරන්න / Run Config Update"
+        actionLabel = null
     ),
     HelpProblem(
         titleSi = "Speed අඩුයි",
@@ -413,14 +404,14 @@ private val helpProblems = listOf(
                 "Run Config Update to get fresh configs."
         ),
         action = HelpAction.CONFIG_UPDATE,
-        actionLabel = "Config Update කරන්න / Run Config Update"
+        actionLabel = null
     ),
     HelpProblem(
         titleSi = "App update / Play Protect",
         titleEn = "App update / Play Protect",
         steps = listOf(
-            "App update එක install කරන්න කලින් VPN එක disconnect කරන්න." to
-                "Disconnect the VPN before installing an app update.",
+            "Connect වෙලා ඉද්දිම update කරන්න පුළුවන්. Download කරන්න internet ඕනේ; install වෙනකොට VPN එක මොහොතකට disconnect වෙන්න පුළුවන්, ඉවර වුණාම ආයෙ connect වෙන්න. Config ටික එහෙමම තියෙනවා." to
+                "Updating while connected is fine. The download needs internet; the VPN may disconnect for a moment during install, then reconnect after. Your configs stay.",
             "'App scan recommended' කියලා ආවොත් 'Install without scanning' ඔබන්න. " +
                 "Play Store එකෙන් පිට app වලට ඒක සාමාන්‍ය දෙයක්." to
                 "If 'App scan recommended' appears, tap 'Install without scanning'. " +
@@ -429,7 +420,7 @@ private val helpProblems = listOf(
                 "Use Check for update to get the latest build."
         ),
         action = HelpAction.CHECK_UPDATE,
-        actionLabel = "Check for update / Update බලන්න"
+        actionLabel = null
     ),
     HelpProblem(
         titleSi = "Config නැහැ",
@@ -443,7 +434,7 @@ private val helpProblems = listOf(
                 "Open the network list and check the configs arrived."
         ),
         action = HelpAction.CONFIG_UPDATE,
-        actionLabel = "Config Update කරන්න / Run Config Update"
+        actionLabel = null
     )
 )
 
@@ -466,7 +457,7 @@ fun NexHelpDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                "උපදෙස් / Help",
+                NexLanguage.strings.help,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = nexTextPrimary
@@ -480,20 +471,17 @@ fun NexHelpDialog(
             ) {
                 GuideStep(
                     number = "1",
-                    english = "Tap Config Update to get configs",
-                    sinhala = "Config Update ඔබලා config ගන්න"
+                    text = NexLanguage.strings.guideStep1
                 )
                 Spacer(Modifier.height(12.dp))
                 GuideStep(
                     number = "2",
-                    english = "Choose a network",
-                    sinhala = "Network එකක් තෝරන්න"
+                    text = NexLanguage.strings.guideStep2
                 )
                 Spacer(Modifier.height(12.dp))
                 GuideStep(
                     number = "3",
-                    english = "Tap the power button to connect",
-                    sinhala = "Power button එක ඔබලා connect වෙන්න"
+                    text = NexLanguage.strings.guideStep3
                 )
                 Spacer(Modifier.height(16.dp))
                 Button(
@@ -506,13 +494,13 @@ fun NexHelpDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        "App එක පෙන්නන tour එක ආයෙ බලන්න / Replay tour",
+                        NexLanguage.strings.replayTour,
                         fontWeight = FontWeight.Bold
                     )
                 }
                 Spacer(Modifier.height(20.dp))
                 Text(
-                    "ප්‍රශ්නයක් තියෙනවද? / Having a problem?",
+                    NexLanguage.strings.havingProblem,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = nexTextPrimary
@@ -536,15 +524,10 @@ fun NexHelpDialog(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    problem.titleSi,
+                                    NexLanguage.pick(problem.titleSi, problem.titleEn),
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = nexTextPrimary
-                                )
-                                Text(
-                                    problem.titleEn,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = nexTextSecondary
                                 )
                             }
                             Text(
@@ -564,20 +547,16 @@ fun NexHelpDialog(
                                         color = nexTeal
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(si, style = MaterialTheme.typography.bodyMedium, color = nexTextPrimary)
-                                        Text(
-                                            en,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = nexTextSecondary
-                                        )
-                                    }
+                                    Text(
+                                        NexLanguage.pick(si, en),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = nexTextPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                                 Spacer(Modifier.height(8.dp))
                             }
-                            if (problem.action != HelpAction.NONE &&
-                                problem.actionLabel != null
-                            ) {
+                            if (problem.action != HelpAction.NONE) {
                                 Button(
                                     onClick = {
                                         when (problem.action) {
@@ -593,7 +572,14 @@ fun NexHelpDialog(
                                     ),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text(problem.actionLabel, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (problem.action == HelpAction.CHECK_UPDATE) {
+                                            NexLanguage.strings.checkUpdateAction
+                                        } else {
+                                            NexLanguage.strings.runConfigUpdate
+                                        },
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }
@@ -606,7 +592,7 @@ fun NexHelpDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close / වහන්න")
+                Text(NexLanguage.strings.close)
             }
         }
     )
@@ -621,25 +607,15 @@ private fun PlayProtectNote() {
             .padding(12.dp)
     ) {
         Text(
-            "Installing or updating? Disconnect the VPN first. If Google " +
-                "Play Protect says 'App scan recommended', that is normal " +
-                "for apps outside Play Store - tap 'Install without scanning'.",
+            NexLanguage.strings.playProtectNote,
             style = MaterialTheme.typography.bodySmall,
             color = nexTextPrimary
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Install/update කරන්න කලින් VPN එක disconnect කරන්න. " +
-                "'App scan recommended' කියලා ආවොත්, ඒක Play Store එකෙන් " +
-                "පිට app වලට සාමාන්‍ය දෙයක් — 'Install without scanning' ඔබන්න.",
-            style = MaterialTheme.typography.bodySmall,
-            color = nexTextSecondary
         )
     }
 }
 
 @Composable
-private fun GuideStep(number: String, english: String, sinhala: String) {
+private fun GuideStep(number: String, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(36.dp).clip(CircleShape)
@@ -649,13 +625,71 @@ private fun GuideStep(number: String, english: String, sinhala: String) {
             Text(number, fontWeight = FontWeight.Bold, color = nexTeal)
         }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f).padding(end = 4.dp)) {
-            Text(english, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = nexTextPrimary)
-            Text(
-                sinhala,
-                style = MaterialTheme.typography.bodyMedium,
-                color = nexTextSecondary
-            )
-        }
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = nexTextPrimary,
+            modifier = Modifier.weight(1f).padding(end = 4.dp)
+        )
     }
+}
+
+/**
+ * Language picker: shown once on first open (and once after the
+ * upgrade that introduced it), and again from Dashboard > Language.
+ * Option labels stay in their own language so either user can read them.
+ */
+@Composable
+fun NexLanguagePickerDialog(onPicked: (NexLang) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { },
+        shape = RoundedCornerShape(26.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = {
+            Column {
+                Text(
+                    "භාෂාව තෝරන්න",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = nexTextPrimary
+                )
+                Text(
+                    "Choose your language",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = nexTextSecondary
+                )
+            }
+        },
+        text = {
+            Column {
+                listOf(
+                    NexLang.SI to "සිංහල",
+                    NexLang.EN to "English"
+                ).forEach { (lang, label) ->
+                    Button(
+                        onClick = { onPicked(lang) },
+                        shape = RoundedCornerShape(50),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (NexLanguage.current == lang) {
+                                nexTeal
+                            } else {
+                                nexTeal.copy(alpha = 0.18f)
+                            },
+                            contentColor = if (NexLanguage.current == lang) {
+                                Color(0xFF00332C)
+                            } else {
+                                nexTextPrimary
+                            }
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(54.dp)
+                    ) {
+                        Text(label, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+        },
+        confirmButton = { }
+    )
 }

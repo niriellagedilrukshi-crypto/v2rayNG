@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.handler.AnnouncementManager
+import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.handler.OnlineUpdateManager
 import com.v2ray.ang.handler.UpdateNotifier
 import kotlinx.coroutines.Dispatchers
@@ -99,6 +100,7 @@ fun MainDrawerContent(
     val drawerScrollState = rememberScrollState()
     var showOnlineUpdateInfo by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
+    var showLanguagePicker by remember { mutableStateOf(false) }
     if (showGuide) {
         NexHelpDialog(
             onDismiss = { showGuide = false },
@@ -115,6 +117,13 @@ fun MainDrawerContent(
                 onNavigate(MainDestination.CheckUpdate)
             }
         )
+    }
+
+    if (showLanguagePicker) {
+        NexLanguagePickerDialog(onPicked = { lang ->
+            showLanguagePicker = false
+            NexLanguage.set(lang)
+        })
     }
 
     if (showOnlineUpdateInfo) {
@@ -176,27 +185,38 @@ fun MainDrawerContent(
                 }
             }
             Text(
-                text = "Dashboard",
+                text = NexLanguage.strings.dashboard,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = nexTeal,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
             )
-            DashboardItem(R.drawable.ic_cloud_download_24dp, "Online Update") {
+            DashboardItem(R.drawable.ic_cloud_download_24dp, "Config Update") {
                 showOnlineUpdateInfo = true
             }
-            DashboardItem(R.drawable.ic_delete_24dp, "Clear Data") { onClearData() }
-            drawerItems.forEach { item ->
-                DashboardItem(item.iconRes, stringResource(item.labelRes)) { onNavigate(item) }
+            DashboardItem(
+                MainDestination.CheckUpdate.iconRes,
+                NexLanguage.strings.checkForUpdate
+            ) { onNavigate(MainDestination.CheckUpdate) }
+            DashboardItem(R.drawable.ic_about_24dp, NexLanguage.strings.help) {
+                showGuide = true
+            }
+            DashboardItem(R.drawable.ic_globe_24dp, NexLanguage.strings.language) {
+                showLanguagePicker = true
             }
             DashboardItem(
-                R.drawable.ic_about_24dp,
-                "\u0d8b\u0db4\u0dafේ\u0dc3් / Help"
-            ) { showGuide = true }
+                MainDestination.Logcat.iconRes,
+                NexLanguage.strings.problemReport
+            ) { onNavigate(MainDestination.Logcat) }
             Spacer(Modifier.height(10.dp))
             AppDivider()
             Spacer(Modifier.height(10.dp))
-            DashboardItem(R.drawable.ic_power_24dp, "Exit") { onAction(MainAction.Exit) }
+            DashboardItem(R.drawable.ic_delete_24dp, NexLanguage.strings.clearData) {
+                onClearData()
+            }
+            DashboardItem(R.drawable.ic_exit_24dp, NexLanguage.strings.exit) {
+                onAction(MainAction.Exit)
+            }
         }
     }
 }
@@ -289,21 +309,21 @@ internal fun OnlineUpdateDialog(
         onDismissRequest = { if (resultMessage != null) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("Online Update") },
+        title = { Text("Config Update") },
         text = {
             val message = resultMessage
             if (message == null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text("Updating configs\u2026 / Config update \u0dc0ෙ\u0db1\u0dca\u0dc0ා\u2026")
+                    Text(NexLanguage.strings.updatingConfigs)
                 }
             } else {
                 Text(message)
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, enabled = resultMessage != null) { Text("OK") }
+            TextButton(onClick = onDismiss, enabled = resultMessage != null) { Text(NexLanguage.strings.ok) }
         }
     )
 }
@@ -321,14 +341,12 @@ internal fun AnnouncementDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
-                announcement.title.ifBlank {
-                    "\u0db1\u0dd2\u0dc0ේ\u0daf\u0db1\u0dba / Announcement"
-                }
+announcement.title.ifBlank { NexLanguage.strings.announcement }
             )
         },
         text = { Text(announcement.message) },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("OK") }
+            TextButton(onClick = onDismiss) { Text(NexLanguage.strings.ok) }
         }
     )
 }
@@ -373,22 +391,20 @@ internal fun AnnouncementsDialog(
         onDismissRequest = { if (loaded) onDismiss() },
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        title = { Text("\u0db1\u0dd2\u0dc0ේ\u0daf\u0db1 / Announcements") },
+        title = { Text(NexLanguage.strings.announcements) },
         text = {
             if (!loaded) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text("Loading\u2026")
+                    Text(NexLanguage.strings.loading)
                 }
             } else {
-                Text(
-                    "දැනට නිවේදනයක් නැහැ.\nNo announcement right now."
-                )
+Text(NexLanguage.strings.noAnnouncement)
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, enabled = loaded) { Text("OK") }
+            TextButton(onClick = onDismiss, enabled = loaded) { Text(NexLanguage.strings.ok) }
         }
     )
 }

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="action_cancel">අවලංගු කරන්න</string>
+    <string name="action_delete">මකන්න</string>
+    <string name="notification_channel_service">NexVPN සේවාව</string>
+    <string name="toast_services_start">සේවාව පටන් ගන්නවා</string>
+    <string name="toast_services_stop">සේවාව නවත්වනවා</string>
+    <string name="toast_services_success">Connect වුණා</string>
+    <string name="toast_services_failure">සේවාව පටන් ගන්න බැරි වුණා</string>
+    <string name="toast_success">සාර්ථකයි</string>
+    <string name="toast_failure">අසාර්ථකයි</string>
+    <string name="menu_item_search">හොයන්න</string>
+    <string name="title_logcat">ගැටලු වාර්තාව</string>
+    <string name="logcat_share">වාර්තාව share කරන්න</string>
+    <string name="title_service_restart">ආයෙ පටන් ගන්න</string>
+    <string name="update_check_for_update">Update තියේද බලන්න</string>
+    <string name="update_already_latest_version">දැනටමත් අලුත්ම version එකේ ඉන්නේ</string>
+    <string name="update_new_version_found">අලුත් version එකක් තියෙනවා: %s</string>
+    <string name="update_now">දැන් update කරන්න</string>
+    <string name="update_checking_for_update">Update තියේද බලනවා…</string>
+    <string name="connection_test_testing">Test කරනවා…</string>
+    <string name="connection_test_available">Connection එක සාර්ථකයි: %1$s</string>
+    <string name="connection_test_error">Connection test එක අසාර්ථකයි: %s</string>
+    <string name="connection_test_fail">Internet නැහැ</string>
+    <string name="connection_connected">Connect වෙලා. Connection එක බලන්න ඔබන්න.</string>
+    <string name="connection_not_connected">Connect වෙලා නැහැ</string>
+    <string name="connection_running_task_left">Test යනවා: %s</string>
+    <string name="value_unknown">නොදනී</string>
+    <string name="confirm_delete_visible_profiles">දැන් පේන config ඔක්කොම මකන්නද? Config Update එකෙන් ආයෙ ගන්න පුළුවන්.</string>
+    <string name="confirm_delete_duplicate_profiles">දැන් පේන duplicate config මකන්නද?</string>
+    <string name="confirm_delete_invalid_profiles">මුලින් config test කරන්න. දැන් පේන invalid config මකන්නද?</string>
+    <string name="confirm_delete_profile">මේ config එක මකන්නද?</string>
+    <string name="acc_back">ආපසු</string>
+    <string name="acc_search">හොයන්න</string>
+    <string name="acc_open_menu">Menu එක අරින්න</string>
+    <string name="acc_selected_server">තෝරලා තියෙනවා</string>
+    <string name="acc_start">සේවාව පටන් ගන්න</string>
+    <string name="acc_stop">සේවාව නවත්වන්න</string>
+    <string name="acc_copy_log">වාර්තාව copy කරන්න</string>
+    <string name="acc_clear_log">වාර්තාව මකන්න</string>
+    <string name="acc_share_log">වාර්තාව share කරන්න</string>
+    <string name="acc_refresh">වාර්තාව අලුත් කරන්න</string>
+    <string name="acc_more">තවත් options</string>
+    <string name="acc_add">Config එකක් දාන්න</string>
+</resources>

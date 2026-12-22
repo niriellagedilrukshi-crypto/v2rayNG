@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NexVPN launcher mark: bold teal N on the dark adaptive-icon background. -->
+<!-- NexVPN Zigzag N: teal left pillar + zigzag diagonal, white right pillar. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#00C2A8"
-        android:pathData="M33,78 L33,30 L43.5,30 L64.5,57 L64.5,30 L75,30 L75,78 L64.5,78 L43.5,51 L43.5,78 Z" />
+        android:fillColor="#FFFFFF"
+        android:pathData="M66,40 L80,26 L80,82 L66,82 Z" />
     <path
-        android:fillColor="#00B4D8"
-        android:pathData="M57,30 L64.5,30 L64.5,57 L57,47.4 Z" />
+        android:fillColor="#00C2A8"
+        android:pathData="M28,82 L28,26 L43,26 L65,54 L52,54 L68,82 L55,82 L43,63 L43,82 Z" />
 </vector>
