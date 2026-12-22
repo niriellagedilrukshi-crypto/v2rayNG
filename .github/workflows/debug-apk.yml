@@ -126,7 +126,25 @@ jobs:
         cd ${{ github.workspace }}/V2rayNG
         echo "sdk.dir=${ANDROID_HOME}" > local.properties
         chmod 755 gradlew
-        ./gradlew testFdroidReleaseUnitTest -PNDK_VERSION="$NDK_VERSION" -PBUILD_NUMBER="${{ github.run_number }}"
+        set +e
+        ./gradlew testFdroidReleaseUnitTest -PNDK_VERSION="$NDK_VERSION" -PBUILD_NUMBER="${{ github.run_number }}" 2>&1 | tee "$RUNNER_TEMP/unit-tests.log"
+        CODE=${PIPESTATUS[0]}
+        if [ "$CODE" != "0" ]; then
+          # Surface the failing tests/compile errors as annotations so
+          # they are visible without downloading logs.
+          grep -E "FAILED|error:|e: file|FAILURE:|tests? completed" "$RUNNER_TEMP/unit-tests.log" | tail -n 20 | while IFS= read -r line; do
+            echo "::error::$(echo "$line" | cut -c1-300 | sed 's/%/%25/g')"
+          done
+          exit "$CODE"
+        fi
+
+    - name: Upload unit test reports
+      uses: actions/upload-artifact@v7
+      if: ${{ always() }}
+      with:
+        name: unit-test-reports
+        path: ${{ github.workspace }}/V2rayNG/app/build/reports/tests/
+        if-no-files-found: ignore
 
     # Release signing only (secrets verified above): the private
     # NexVPN release keystore is decoded from Actions secrets.
