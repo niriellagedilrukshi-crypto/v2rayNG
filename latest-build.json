@@ -1,10 +1,10 @@
 {
-  "build": 53,
+  "build": 54,
   "version": "1.0.0",
-  "tag": "debug-53",
+  "tag": "debug-54",
   "apk_name": "NexVPN_1.0.0_arm64-v8a.apk",
-  "download_url": "https://github.com/niriellagedilrukshi-crypto/v2rayNG/releases/download/debug-53/NexVPN_1.0.0_arm64-v8a.apk",
-  "size": 34555906,
-  "notes": "NexVPN build 53 (release-signed).",
-  "published_at": "2026-12-22T09:48:39Z"
+  "download_url": "https://github.com/niriellagedilrukshi-crypto/v2rayNG/releases/download/debug-54/NexVPN_1.0.0_arm64-v8a.apk",
+  "size": 34092590,
+  "notes": "NexVPN build 54 (release-signed).",
+  "published_at": "2026-12-22T10:44:12Z"
 }
