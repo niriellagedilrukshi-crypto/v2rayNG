@@ -84,6 +84,18 @@ object CoreServiceManager {
     private val sessionProxyDownlink = AtomicLong(0)
     private val sessionProxyUplink = AtomicLong(0)
 
+    /** MMKV key: wall-clock millis when the current core session started. */
+    const val KEY_SESSION_START = "nexvpn_session_start_millis"
+
+    /** Persisted core start time (0 when stopped), for the Home timer. */
+    fun sessionStartMillis(): Long =
+        if (isRunning()) {
+            runCatching {
+                com.v2ray.ang.handler.MmkvManager
+                    .decodeSettingsLong(KEY_SESSION_START, 0L)
+            }.getOrDefault(0L)
+        } else 0L
+
     fun sessionDownloadBytes(): Long = sessionProxyDownlink.get()
     fun sessionUploadBytes(): Long = sessionProxyUplink.get()
 
@@ -147,6 +159,7 @@ object CoreServiceManager {
         } catch (e: Exception) {
             val message = e.message?.takeUnless { it.isBlank() } ?: e.javaClass.simpleName
             LogUtil.e(AppConfig.TAG, "StartCore-Manager: $message", e)
+            runCatching { MmkvManager.encodeSettings(KEY_SESSION_START, 0L) }
             MessageHelper.sendMsg2UI(service, AppConfig.MSG_STATE_START_FAILURE, message)
             NotificationManager.cancelNotification()
             return false
@@ -204,6 +217,11 @@ object CoreServiceManager {
         if (!isRunning()) {
             error("Core failed to start")
         }
+        if (!isReload) {
+            MmkvManager.encodeSettings(
+                KEY_SESSION_START, System.currentTimeMillis()
+            )
+        }
 
         if (browserDialer != null) {
             browserDialer!!.stop()
@@ -248,6 +266,7 @@ object CoreServiceManager {
         currentVpnInterface = null
 
         MmkvManager.encodeSettings(KEY_RUNNING_GUID, "")
+        MmkvManager.encodeSettings(KEY_SESSION_START, 0L)
         if (isRunning()) {
             stopping.set(true)
             CoroutineScope(Dispatchers.IO).launch {

@@ -9,13 +9,13 @@ enum class AppNotificationType {
 }
 
 /**
- * Calculates display duration based on text length.
- * Base 1500ms + 30ms per character, min 2000ms (2.0s), max 5000ms (5.0s).
+ * Calculates display duration based on text length. Long messages
+ * (e.g. Sinhala errors) stay up to 10s; tap dismisses sooner.
  */
 fun calculateNotificationDuration(message: CharSequence): Long {
     val length = message.length
-    val calculated = 1500L + (length * 30L)
-    return calculated.coerceIn(2000L, 5000L)
+    val calculated = 2000L + (length * 55L)
+    return calculated.coerceIn(3000L, 10000L)
 }
 
 data class AppNotificationData(

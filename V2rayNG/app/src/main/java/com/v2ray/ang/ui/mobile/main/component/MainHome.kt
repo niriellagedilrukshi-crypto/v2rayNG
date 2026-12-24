@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -52,7 +55,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreServiceManager
+import com.v2ray.ang.handler.NexLang
 import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.ui.mobile.compose.nexBackgroundBrush
 import com.v2ray.ang.ui.mobile.compose.nexBlue
@@ -107,6 +117,21 @@ fun MainHome(
     var downloadSpeed by remember { mutableLongStateOf(0L) }
     var uploadSpeed by remember { mutableLongStateOf(0L) }
     var showNoConfigDialog by remember { mutableStateOf(false) }
+    // 0 = idle, 1 = connecting, 2 = disconnecting. Taps are ignored
+    // during a transition so a second tap cannot cancel the first.
+    var transition by remember { mutableStateOf(0) }
+    var transitionMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(isRunning, transition) {
+        if ((transition == 1 && isRunning) || (transition == 2 && !isRunning)) {
+            transition = 0
+            transitionMessage = null
+        } else if (transition != 0) {
+            delay(45_000)
+            // Timed out: clear the state and say so plainly.
+            transitionMessage = NexLanguage.strings.connectionFailed
+            transition = 0
+        }
+    }
 
     LaunchedEffect(isRunning) {
         if (!isRunning) {
@@ -126,11 +151,15 @@ fun MainHome(
         var prevRx = CoreServiceManager.sessionDownloadBytes()
         var prevTx = CoreServiceManager.sessionUploadBytes()
         var prevTime = System.currentTimeMillis()
-        val startTime = prevTime
+        // Duration comes from the persisted core start time, so it
+        // survives closing and reopening the app.
+        val startTime = CoreServiceManager.sessionStartMillis()
+            .takeIf { it > 0L } ?: prevTime
+        elapsedSeconds = ((prevTime - startTime) / 1000).coerceAtLeast(0L)
         while (true) {
-            delay(1000)
+            delay(500)
             val now = System.currentTimeMillis()
-            elapsedSeconds = (now - startTime) / 1000
+            elapsedSeconds = ((now - startTime) / 1000).coerceAtLeast(0L)
             val rx = CoreServiceManager.sessionDownloadBytes()
             val tx = CoreServiceManager.sessionUploadBytes()
             downloadBytes = rx
@@ -152,6 +181,7 @@ fun MainHome(
     val powerEnabled = isRunning || hasSelectedConfig
     val accent by animateColorAsState(
         targetValue = when {
+            transition != 0 -> nexAmber
             isRunning -> nexTeal
             !powerEnabled -> Color(0xFF4A5552)
             else -> nexRed
@@ -203,34 +233,43 @@ Text(NexLanguage.strings.chooseNetworkFirstBody)
         // available height so a normal portrait phone shows everything with
         // no scrolling. Scrolling is only a fallback on very short screens.
         val availH = maxHeight
-        val scrollable = availH < 640.dp
+        val fontScale = LocalDensity.current.fontScale
+        val shrink = when {
+            availH < 560.dp -> 0.70f
+            availH < 640.dp -> 0.85f
+            else -> 1f
+        } / fontScale.coerceIn(1f, 1.3f)
         // Reference proportions: tall pill rows and a large power button.
         // The emblem stays clearly smaller than the power button so it
         // does not dominate the screen. Height-relative with clamps so
         // one screen still fits without scrolling on a normal portrait
         // phone; Arrangement.SpaceBetween distributes the freed space
         // between sections.
-        val emblemBoxH = (availH * 0.235f).coerceIn(140.dp, 180.dp) *
+        val emblemBoxH = (availH * 0.235f).coerceIn(96.dp, 180.dp) * shrink *
             if (hasConfigs) 1f else 0.60f
         val emblemSize = emblemBoxH * 0.80f
-        val powerOuter = (availH * 0.22f).coerceIn(144.dp, 176.dp)
+        val powerOuter = (availH * 0.22f).coerceIn(112.dp, 176.dp) * shrink.coerceAtLeast(0.8f)
         val powerInner = powerOuter * 0.86f
+        // Always scrollable, but at least one screen tall so it looks
+        // SpaceBetween when everything fits (large fonts / small
+        // heights scroll instead of half-cutting the power button).
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .then(
-                    if (scrollable) Modifier.verticalScroll(rememberScrollState())
-                    else Modifier
-                )
+                .align(Alignment.TopCenter)
+                .widthIn(max = 480.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = (availH - 12.dp).coerceAtLeast(0.dp))
                 .padding(horizontal = 22.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = if (scrollable) Arrangement.Top else Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
                 text = NexLanguage.strings.duration,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp,
+                // letterSpacing breaks Sinhala shaping ("කාලය").
+                letterSpacing = if (NexLanguage.current == NexLang.SI) 0.sp else 2.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(2.dp))
@@ -303,7 +342,11 @@ Text(NexLanguage.strings.chooseNetworkFirstBody)
             Surface(
                 modifier = Modifier.border(
                     1.dp,
-                    (if (isRunning) nexTeal else nexRed).copy(alpha = 0.45f),
+                    (when {
+                        transition != 0 -> nexAmber
+                        isRunning -> nexTeal
+                        else -> nexRed
+                    }).copy(alpha = 0.45f),
                     RoundedCornerShape(50)
                 ),
                 shape = RoundedCornerShape(50),
@@ -313,16 +356,35 @@ Text(NexLanguage.strings.chooseNetworkFirstBody)
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier.size(9.dp).clip(CircleShape)
-                            .background(if (isRunning) nexTeal else nexRed)
-                    )
+                    if (transition != 0) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = nexAmber,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Box(
+                            Modifier.size(9.dp).clip(CircleShape)
+                                .background(if (isRunning) nexTeal else nexRed)
+                        )
+                    }
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = if (isRunning) NexLanguage.strings.connected else NexLanguage.strings.disconnected,
+                        text = when (transition) {
+                            1 -> NexLanguage.strings.connecting
+                            2 -> NexLanguage.strings.disconnecting
+                            else -> if (isRunning) NexLanguage.strings.connected
+                            else NexLanguage.strings.disconnected
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (isRunning) nexTeal else nexRed
+                        color = when {
+                            transition != 0 -> nexAmber
+                            isRunning -> nexTeal
+                            else -> nexRed
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -375,6 +437,13 @@ Spacer(Modifier.height(8.dp))
                     .then(networkRowModifier)
                     .clip(RoundedCornerShape(50))
                     .border(1.dp, nexGlassBorder, RoundedCornerShape(50))
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = NexLanguage.strings.openNetworkList
+                        stateDescription =
+                            selectedName?.takeIf { it.isNotBlank() }
+                                ?: NexLanguage.strings.selectNetwork
+                    }
                     .clickable { onOpenNetworkList() },
                 shape = RoundedCornerShape(50),
                 color = nexGlass
@@ -413,9 +482,13 @@ Spacer(Modifier.height(8.dp))
                             else -> null
                         }
                         // Ping only - protocol (e.g. VLESS) means nothing to users.
-                        val sub = pingPart.orEmpty()
+                        val sub = pingPart ?: if (selectedName.isNullOrBlank()) {
+                            NexLanguage.strings.tapToChoose
+                        } else {
+                            NexLanguage.strings.noPingYet
+                        }
                         Text(
-                            text = sub.ifBlank { NexLanguage.strings.tapToChoose },
+                            text = sub,
                             style = MaterialTheme.typography.bodySmall,
                             color = when {
                                 selectedPingMillis < 0 -> nexRed
@@ -444,6 +517,7 @@ Spacer(Modifier.height(8.dp))
                 }
             }
 
+            if (hasConfigs) {
             Spacer(Modifier.height(12.dp))
 
             // Download / Upload pill, split in the middle: live speed + total.
@@ -477,6 +551,7 @@ Spacer(Modifier.height(8.dp))
                 }
             }
 
+            }
             Spacer(Modifier.height(16.dp))
 
             // Large circular power button with outer ring.
@@ -508,24 +583,53 @@ Spacer(Modifier.height(8.dp))
                         .background(
                             Brush.linearGradient(
                                 when {
+                                    transition != 0 -> listOf(Color(0xFF3A2C10), Color(0xFF1D1608))
                                     isRunning -> listOf(nexTeal, nexBlue)
                                     !powerEnabled -> listOf(Color(0xFF232B29), Color(0xFF121716))
                                     else -> listOf(Color(0xFF33201F), Color(0xFF1A1212))
                                 }
                             )
                         )
-                        .clickable {
-                            if (powerEnabled) onAction(MainAction.ToggleService)
-                            else showNoConfigDialog = true
+                        .semantics {
+                            role = Role.Button
+                            contentDescription = when (transition) {
+                                1 -> NexLanguage.strings.connecting
+                                2 -> NexLanguage.strings.disconnecting
+                                else -> if (isRunning) NexLanguage.strings.tapToDisconnect
+                                else NexLanguage.strings.tapToConnect
+                            }
+                            stateDescription = when (transition) {
+                                1 -> NexLanguage.strings.connecting
+                                2 -> NexLanguage.strings.disconnecting
+                                else -> if (isRunning) NexLanguage.strings.connected
+                                else NexLanguage.strings.disconnected
+                            }
+                        }
+                        .clickable(enabled = transition == 0) {
+                            if (powerEnabled) {
+                                transitionMessage = null
+                                transition = if (isRunning) 2 else 1
+                                onAction(MainAction.ToggleService)
+                            } else showNoConfigDialog = true
                         },
                     contentAlignment = Alignment.Center
                 ) {
+                    if (transition != 0) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(powerInner * 0.72f),
+                            color = nexAmber,
+                            strokeWidth = 4.dp
+                        )
+                    }
                     Icon(
                         painter = painterResource(R.drawable.ic_power_24dp),
-                        contentDescription = if (isRunning) NexLanguage.strings.tapToDisconnect else NexLanguage.strings.tapToConnect,
+                        contentDescription = null,
+                        // Dark icon on the teal gradient: contrast > 3:1
+                        // (white on teal was ~2.2:1).
                         tint = when {
-                            isRunning -> Color.White
-                            !powerEnabled -> Color(0xFF6B7A76)
+                            transition != 0 -> nexAmber
+                            isRunning -> Color(0xFF00332C)
+                            !powerEnabled -> Color(0xFF8A9A96)
                             else -> nexRed
                         },
                         modifier = Modifier.size(powerInner * 0.46f)
@@ -534,7 +638,9 @@ Spacer(Modifier.height(8.dp))
             }
             Spacer(Modifier.height(7.dp))
             Text(
-                text = when {
+                text = transitionMessage ?: when {
+                    transition == 1 -> NexLanguage.strings.connecting
+                    transition == 2 -> NexLanguage.strings.disconnecting
                     isRunning -> NexLanguage.strings.tapToDisconnect
                     !hasConfigs -> NexLanguage.strings.getConfigsFirst
                     !hasSelectedConfig -> NexLanguage.strings.selectNetworkFirst
@@ -564,20 +670,26 @@ private fun SpeedColumn(
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
             color = color,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = "${formatBytes(speed)}/s",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false
         )
         Text(
             text = "${NexLanguage.strings.total} ${formatBytes(total)}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            softWrap = false
         )
     }
 }

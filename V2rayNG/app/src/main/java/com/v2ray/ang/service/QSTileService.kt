@@ -39,10 +39,16 @@ class QSTileService : TileService() {
             }
         } else if (state == Tile.STATE_ACTIVE) {
             qsTile?.state = Tile.STATE_ACTIVE
-            qsTile?.label = CoreServiceManager.getRunningServerName()
-                .ifBlank { getString(R.string.app_name) }
+            // Label always keeps the NexVPN context; the server name
+            // goes in the subtitle.
+            qsTile?.label = getString(R.string.app_name)
             if (android.os.Build.VERSION.SDK_INT >= 29) {
-                qsTile?.subtitle = com.v2ray.ang.handler.NexLanguage.strings.connected
+                val server = CoreServiceManager.getRunningServerName()
+                qsTile?.subtitle = if (server.isBlank()) {
+                    com.v2ray.ang.handler.NexLanguage.strings.connected
+                } else {
+                    "${com.v2ray.ang.handler.NexLanguage.strings.connected} \u00b7 $server"
+                }
             }
         }
 

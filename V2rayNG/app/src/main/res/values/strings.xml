@@ -7,7 +7,7 @@
     <string name="navigation_drawer_open">Open navigation drawer</string>
     <string name="navigation_drawer_close">Close navigation drawer</string>
     <string name="migration_success">Data migration succeeded!</string>
-    <string name="action_stop_service">Stop service</string>
+    <string name="action_stop_service">Disconnect</string>
     <string name="action_ok">OK</string>
     <string name="action_cancel">Cancel</string>
     <string name="migration_fail">Data migration failed!</string>
@@ -564,8 +564,8 @@
     <string name="acc_copy_log">Copy log</string>
     <string name="acc_clear_log">Clear log</string>
     <string name="acc_add_rule">Add routing rule</string>
-    <string name="acc_start">Start service</string>
-    <string name="acc_stop">Stop service</string>
+    <string name="acc_start">Connect</string>
+    <string name="acc_stop">Disconnect</string>
     <string name="acc_back">Back</string>
     <string name="acc_search">Search</string>
     <string name="acc_invalid_field_value">Invalid value</string>
@@ -607,4 +607,18 @@
     <string name="action_more">More</string>
     <string name="action_clear">Clear</string>
     <string name="connection_connected_tv">Connected</string>
+    <string name="shortcut_connect">Connect</string>
+    <string name="shortcut_disconnect">Disconnect</string>
+    <string name="shortcut_switch">Switch</string>
+    <string name="shortcut_connect_long">NexVPN Connect</string>
+    <string name="shortcut_disconnect_long">NexVPN Disconnect</string>
+    <string name="shortcut_switch_long">NexVPN Switch</string>
+    <string name="acc_close">Close</string>
+    <string name="acc_dashboard">Dashboard</string>
+    <string name="acc_announcements">Announcements</string>
+    <string name="acc_new_announcement">New announcement</string>
+    <string name="acc_power_button">Power button</string>
+    <string name="acc_network_row">Network</string>
+    <string name="notification_channel_updates">Updates</string>
+    <string name="notification_channel_announcements">Announcements</string>
 </resources>

@@ -35,6 +35,7 @@ fun MainDialogs(
 ) {
     if (showDelAllConfirm) {
         DeleteConfirmDialog(
+            title = NexLanguage.strings.clearData,
             message = NexLanguage.strings.deleteAllConfirm,
             onConfirm = onConfirmDelAll,
             onDismiss = onDismissDelAll

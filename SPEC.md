@@ -470,3 +470,79 @@ Forked 2026-12-18 from upstream commit 40c85cc; work happens on branch `sevennet
 - **Naming/cleanup**: README + fastlane metadata say NexVPN (GPL /
   upstream v2rayNG attribution kept); unused `AppConfig.APP_API_URL`
   and the `GitHubRelease` DTO removed.
+
+## UI audit fixes (2026-12-24)
+- **Connecting/Disconnecting**: amber status pill ("Connect වෙනවා… /
+  Connecting…", "Disconnect වෙනවා… / Disconnecting…") with a spinner on
+  the pill and around the power button; taps are ignored during the
+  transition (a second tap cannot cancel), state clears on
+  success/failure or after a 45s timeout with a plain localized
+  message under the button.
+- **Home fit**: always scrollable with a minimum one-screen height, so
+  it looks SpaceBetween when it fits and scrolls (never half-cuts the
+  power button) on small heights / large font or display size; emblem
+  and power button shrink on short screens and large font scale;
+  no-config state hides the traffic pill; content max width 480dp
+  (landscape/tablet).
+- **Tour card**: real measured height, clamped inside the screen with
+  status/navigation insets, scrollable if needed; Back on the left,
+  Next/Done on the right with a minimum width (no wrap/squeeze).
+- **Language picker**: Close/cancel when opened from Dashboard,
+  checkmark on the current language, neither option pre-highlighted
+  before the first choice, re-tapping the current language does not
+  recreate the app. Dashboard Language row shows the current language.
+- **Duration timer**: from the persisted core start time
+  (`nexvpn_session_start_millis` in MMKV, set on fresh core start,
+  cleared on stop/failure), so it survives closing/reopening the app.
+- **Network search**: `imePadding` + `adjustResize`, IME Search action
+  hides the keyboard, clear (×) button, query resets when the sheet
+  closes, results stay visible above the keyboard.
+- **Loading dialogs**: Config Update and announcement loading dialogs
+  show progress and a working Cancel that closes safely (a cancelled
+  Config Update discards its result/announcement; configs already
+  fetched in the background are not rolled back).
+- **Announcements queued**: never stacked over Config Update / update
+  popups / the announcements dialog; seen is marked only on OK,
+  outside-tap/back leaves the bell badge.
+- **Destructive actions**: Clear Data (now titled) / delete / Exit
+  confirm buttons are red; dialogs share one style (24dp corners,
+  surfaceContainerHigh).
+- **Toast**: shown at the top (never covers the power button), 48dp
+  close target, status icon, success/error/info backgrounds with
+  white-text contrast ≥4.5:1, duration scales with length up to 10s
+  for long Sinhala errors, tap dismisses.
+- **Touch targets / truncation**: sheet tabs and Config Update button
+  ≥48dp; traffic numbers, sheet header, version-line date (date only),
+  tab labels ellipsize; row ping keeps full width, protocol truncates
+  first. Connected power icon is dark on teal (contrast >3:1).
+- **No-ping state**: Home shows "Ping එක තවම නැහැ / No ping yet" when a
+  config is selected (not "Tap to choose"); sheet rows show "— ms".
+- **Widget**: active state teal (orange v2rayNG colours removed),
+  dark label/state pills readable on light wallpaper, state shown as
+  text (Connected/Disconnected), not colour-only, with a content
+  description.
+- **Shortcuts**: distinct dark icons with play/stop/switch badges
+  (visible on light popups), labels Connect / Disconnect / Switch
+  (long labels keep the NexVPN name, no "service").
+- **No white flash**: dark window background in every theme, dead
+  LightColor/orange scheme removed, Android 12+ splash attributes
+  (`values-v31`), launcher `roundIcon` set.
+- **TalkBack**: button roles + state descriptions on the power button,
+  network row, server rows (radio), drawer items and the bell
+  (unseen announcement announced); widget state described.
+- **Network sheet**: drag-handle drag-to-dismiss, larger outside-tap
+  area, top-bar menu/bell disabled while the sheet is open, group
+  pager dots when there is more than one group.
+- **Polish**: drawer header shows the app name once with a subtle
+  version/build line; drawer items single-line, max width 360dp;
+  Help wizard has a scrollbar, auto-scrolls on expand, only the card
+  header toggles, Play Protect note not duplicated inside Help;
+  first-open guide cannot be permanently dismissed by outside-tap and
+  says where Config Update is (Dashboard menu or network list);
+  empty states centred/padded with a loading label instead of a
+  "no network" flash; missing Sinhala strings filled (drawer/TalkBack,
+  notification channel names); "කාලය" no longer letter-spaced
+  (Sinhala shaping); notification stop action is short
+  ("Disconnect"); QS tile label always "NexVPN" (server name in the
+  subtitle); update popup Later reads "Later (tomorrow) /
+  පස්සේ (හෙට)".

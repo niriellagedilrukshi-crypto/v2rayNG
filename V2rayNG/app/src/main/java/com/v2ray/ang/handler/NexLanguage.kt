@@ -31,6 +31,11 @@ object NexLanguage {
         runCatching { MmkvManager.decodeSettingsString(KEY) }.getOrNull() != null
 
     fun set(lang: NexLang) {
+        // Re-tapping the current language must not recreate the app.
+        if (hasChosen() && load() == lang) {
+            current = lang
+            return
+        }
         MmkvManager.encodeSettings(KEY, lang.code)
         current = lang
         // Keep Android per-app locale in sync so resource strings
@@ -194,7 +199,14 @@ data class NexStrings(
     val pingJustNow: String,
     val pingMinutesAgo: String, // %d
     val pingHoursAgo: String, // %d
-    val pingDaysAgo: String // %d
+    val pingDaysAgo: String, // %d
+    val connecting: String = "Connecting\u2026",
+    val disconnecting: String = "Disconnecting\u2026",
+    val noPingYet: String = "No ping yet",
+    val laterTomorrow: String = "Later (tomorrow)",
+    val clearSearch: String = "Clear search",
+    val newAnnouncement: String = "New announcement",
+    val dragToClose: String = "Drag down to close"
 )
 
 private val NexStringsEn = NexStrings(
@@ -248,7 +260,7 @@ private val NexStringsEn = NexStrings(
     configUpdateTitle = "New config update available",
     configUpdateBody = "Config v%d is available. Update to get the latest configs.",
     welcome = "Welcome to NexVPN",
-    guideStep1 = "Tap Config Update to get configs",
+    guideStep1 = "Tap Config Update in the Dashboard (menu) or the network list to get configs",
     guideStep2 = "Choose a network",
     guideStep3 = "Tap the power button to connect",
     start = "Start",
@@ -364,7 +376,7 @@ private val NexStringsSi = NexStrings(
     configUpdateTitle = "අලුත් config update එකක් තියෙනවා",
     configUpdateBody = "Config v%d එක දැන් තියෙනවා. Update කළාම අලුත්ම config ටික එනවා.",
     welcome = "NexVPN වෙත සාදරයෙන් පිළිගන්නවා",
-    guideStep1 = "Config Update ඔබලා config ගන්න",
+    guideStep1 = "Dashboard (menu) එකේ හරි network list එකේ හරි Config Update ඔබලා config ගන්න",
     guideStep2 = "Network එකක් තෝරන්න",
     guideStep3 = "Power button එක ඔබලා connect වෙන්න",
     start = "පටන් ගන්න",
@@ -425,5 +437,12 @@ private val NexStringsSi = NexStrings(
     pingJustNow = "දැන්",
     pingMinutesAgo = "මිනිත්තු %dකට කලින්",
     pingHoursAgo = "පැය %dකට කලින්",
-    pingDaysAgo = "දින %dකට කලින්"
+    pingDaysAgo = "දින %dකට කලින්",
+    connecting = "Connect වෙනවා\u2026",
+    disconnecting = "Disconnect වෙනවා\u2026",
+    noPingYet = "Ping එක තවම නැහැ",
+    laterTomorrow = "පස්සේ (හෙට)",
+    clearSearch = "Search එක මකන්න",
+    newAnnouncement = "අලුත් නිවේදනයක් තියෙනවා",
+    dragToClose = "වහන්න පහළට අදින්න"
 )

@@ -56,6 +56,17 @@ class WidgetProvider : AppWidgetProvider() {
             if (isRunning) R.drawable.ic_rounded_corner_active
             else R.drawable.ic_rounded_corner_inactive
         )
+        // State is text as well as colour (TalkBack + light wallpaper).
+        val stateText = if (isRunning) {
+            com.v2ray.ang.handler.NexLanguage.strings.connected
+        } else {
+            com.v2ray.ang.handler.NexLanguage.strings.disconnected
+        }
+        remoteViews.setTextViewText(R.id.text_widget_state, stateText)
+        remoteViews.setContentDescription(
+            R.id.layout_switch,
+            "NexVPN: $stateText"
+        )
 
         for (appWidgetId in appWidgetIds) {
             appWidgetManager.updateAppWidget(appWidgetId, remoteViews)

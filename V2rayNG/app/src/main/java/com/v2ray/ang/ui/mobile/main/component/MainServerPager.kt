@@ -46,6 +46,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -239,11 +242,15 @@ private fun ServerListPage(
     }
 
         if (rows.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
                     emptyText ?: if (canReorder) NexLanguage.strings.noNetworksYet else NexLanguage.strings.noNetworksFound,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
             return
@@ -430,7 +437,7 @@ private fun ServerListItem(
         row.testDelayMillis > 0L ->
             "${row.testDelayMillis} ms" + (pingAge?.let { " \u00b7 $it" } ?: "")
         row.testDelayMillis < 0L -> NexLanguage.strings.timeout
-        else -> null
+        else -> "\u2014 ms"
     }
     val selectedStateDescription = if (isSelected) {
         stringResource(R.string.acc_selected_server)
@@ -457,6 +464,8 @@ private fun ServerListItem(
             .background(cardBg)
             .border(1.dp, cardBorder, cardShape)
             .semantics {
+                role = Role.RadioButton
+                contentDescription = row.remarks
                 if (selectedStateDescription != null) {
                     stateDescription = selectedStateDescription
                 }
@@ -490,26 +499,29 @@ private fun ServerListItem(
             )
             Spacer(Modifier.height(2.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Protocol truncates first; ping keeps its full width.
                 Text(
                     row.typeDescription,
                     style = MaterialTheme.typography.bodySmall,
                     color = colorConfigType,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                if (pingText != null) {
-                    Text(
-                        " \u00b7 $pingText",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when {
-                            row.testDelayMillis < 0L -> Color(0xFFFF5252)
-                            row.testDelayMillis <= 150L -> Color(0xFF00C2A8)
-                            row.testDelayMillis <= 350L -> Color(0xFFFFB300)
-                            else -> Color(0xFFFF5252)
-                        },
-                        maxLines = 1
-                    )
-                }
+                Text(
+                    " \u00b7 $pingText",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = when {
+                        row.testDelayMillis < 0L -> Color(0xFFFF5252)
+                        row.testDelayMillis == 0L ->
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        row.testDelayMillis <= 150L -> Color(0xFF00C2A8)
+                        row.testDelayMillis <= 350L -> Color(0xFFFFB300)
+                        else -> Color(0xFFFF5252)
+                    },
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
             if (isConnected) {
                 Spacer(Modifier.height(6.dp))

@@ -26,6 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
@@ -49,6 +52,7 @@ fun MainTopBar(
     showListActions: Boolean = true,
     onBackToHome: (() -> Unit)? = null,
     hasUnseenAnnouncement: Boolean = false,
+    actionsEnabled: Boolean = true,
     onAnnouncementsClick: () -> Unit = {},
     // Spotlight-tour targets (bounds reporting only, no behaviour change).
     menuButtonModifier: Modifier = Modifier,
@@ -81,7 +85,7 @@ fun MainTopBar(
                     Icon(painterResource(R.drawable.ic_arrow_back_24dp), contentDescription = stringResource(R.string.acc_back))
                 }
             } else {
-                IconButton(onClick = onMenuClick, modifier = menuButtonModifier) {
+                IconButton(onClick = onMenuClick, enabled = actionsEnabled, modifier = menuButtonModifier) {
                     Icon(painterResource(R.drawable.ic_menu_24dp), contentDescription = stringResource(R.string.acc_open_menu))
                 }
             }
@@ -89,11 +93,22 @@ fun MainTopBar(
         actions = {
           // Announcements bell: dot badge while an announcement is
           // unseen; tap re-opens it (missed-announcement access).
-          IconButton(onClick = onAnnouncementsClick, modifier = bellButtonModifier) {
+          IconButton(
+              onClick = onAnnouncementsClick,
+              enabled = actionsEnabled,
+              modifier = bellButtonModifier.semantics {
+                  contentDescription = NexLanguage.strings.announcements
+                  stateDescription = if (hasUnseenAnnouncement) {
+                      NexLanguage.strings.newAnnouncement
+                  } else {
+                      NexLanguage.strings.noAnnouncement
+                  }
+              }
+          ) {
               Box {
                   Icon(
                       painterResource(R.drawable.ic_notifications_24dp),
-                      contentDescription = NexLanguage.strings.announcements
+                      contentDescription = null
                   )
                   if (hasUnseenAnnouncement) {
                       Box(

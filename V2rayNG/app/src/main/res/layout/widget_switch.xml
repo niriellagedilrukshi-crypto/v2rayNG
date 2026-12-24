@@ -26,6 +26,12 @@
     </FrameLayout>
 
     <TextView
+        android:id="@+id/text_widget_label"
+        android:background="@drawable/widget_label_bg"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="2dp"
+        android:paddingBottom="2dp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
@@ -39,4 +45,18 @@
         android:textColor="#FFFFFF"
         android:textSize="11sp"
         android:textStyle="bold" />
+    <TextView
+        android:id="@+id/text_widget_state"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:background="@drawable/widget_label_bg"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="1dp"
+        android:paddingBottom="2dp"
+        android:textColor="#FFFFFF"
+        android:textSize="10sp" />
 </LinearLayout>

@@ -8,6 +8,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -70,7 +71,7 @@ private enum class InternalNotificationPosition {
 }
 
 // Single internal variable to control global popup position (BOTTOM, TOP, or CENTER)
-private val GlobalNotificationPosition = InternalNotificationPosition.BOTTOM
+private val GlobalNotificationPosition = InternalNotificationPosition.TOP
 
 @Composable
 fun AppNotificationBridge() {
@@ -119,9 +120,9 @@ private val NotificationBottomOffset = 80.dp
 // Notification Colors
 private val notificationNormalBgLight = Color(0xD9353A3E)
 private val notificationNormalBgDark = Color(0xD94A4F54)
-private val notificationSuccessBg = Color(0xD9388E3C)
-private val notificationErrorBg = Color(0xD9D50000)
-private val notificationInfoBg = Color(0xD93F51B5)
+private val notificationSuccessBg = Color(0xF21B5E20) // white text contrast > 7:1
+private val notificationErrorBg = Color(0xF2B71C1C)
+private val notificationInfoBg = Color(0xF200594C)
 
 @Composable
 fun AppNotificationHost(
@@ -195,9 +196,26 @@ fun AppNotificationHost(
                         shadowElevation = 6.dp
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.Top
+                            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Text(
+                                text = when (data.type) {
+                                    AppNotificationType.SUCCESS -> "\u2713"
+                                    AppNotificationType.ERROR -> "!"
+                                    AppNotificationType.INFO -> "i"
+                                    AppNotificationType.NORMAL -> "\u2022"
+                                },
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.22f))
+                                    .padding(top = 2.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -227,7 +245,7 @@ fun AppNotificationHost(
                                             onDismiss()
                                             data.action.invoke()
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 12.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
@@ -245,12 +263,12 @@ private fun CloseButton(onClick: () -> Unit) {
     val iconColor = Color.White.copy(alpha = 0.8f)
     Box(
         modifier = Modifier
-            .size(24.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(10.dp)) {
+        Canvas(modifier = Modifier.size(14.dp)) {
             val w = size.width
             val h = size.height
             val stroke = 1.8.dp.toPx()

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -48,12 +50,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.v2ray.ang.R
 import com.v2ray.ang.core.CoreServiceManager
 import com.v2ray.ang.core.LauncherManager
 import com.v2ray.ang.handler.AnnouncementManager
+import com.v2ray.ang.handler.NexLang
 import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.handler.OnlineUpdateManager
 import com.v2ray.ang.handler.UpdateNotifier
@@ -123,10 +132,14 @@ fun MainDrawerContent(
     }
 
     if (showLanguagePicker) {
-        NexLanguagePickerDialog(onPicked = { lang ->
-            showLanguagePicker = false
-            NexLanguage.set(lang)
-        })
+        NexLanguagePickerDialog(
+            onPicked = { lang ->
+                showLanguagePicker = false
+                if (lang != NexLanguage.current) NexLanguage.set(lang)
+            },
+            firstOpen = false,
+            onClose = { showLanguagePicker = false }
+        )
     }
 
     if (showOnlineUpdateInfo) {
@@ -145,10 +158,14 @@ fun MainDrawerContent(
             title = { Text(NexLanguage.strings.exitConfirmTitle) },
             text = { Text(NexLanguage.strings.exitConfirmBody) },
             confirmButton = {
-                TextButton(onClick = {
-                    showExitConfirm = false
-                    onAction(MainAction.Exit)
-                }) { Text(NexLanguage.strings.exit) }
+                TextButton(
+                    onClick = {
+                        showExitConfirm = false
+                        onAction(MainAction.Exit)
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults
+                        .textButtonColors(contentColor = Color(0xFFFF5252))
+                ) { Text(NexLanguage.strings.exit) }
             },
             dismissButton = {
                 TextButton(onClick = { showExitConfirm = false }) {
@@ -160,7 +177,7 @@ fun MainDrawerContent(
 
     ModalDrawerSheet(
         drawerState = drawerState,
-        modifier = Modifier.fillMaxWidth(0.78f),
+        modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(0.85f),
         drawerContainerColor = Color(0xFF050B0A),
         drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
     ) {
@@ -202,7 +219,7 @@ fun MainDrawerContent(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "NexVPN v${BuildConfig.VERSION_NAME} \u00b7 Build ${BuildConfig.BUILD_NUMBER}",
+                        text = "v${BuildConfig.VERSION_NAME} \u00b7 Build ${BuildConfig.BUILD_NUMBER}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -225,7 +242,11 @@ fun MainDrawerContent(
             DashboardItem(R.drawable.ic_about_24dp, NexLanguage.strings.help) {
                 showGuide = true
             }
-            DashboardItem(R.drawable.ic_globe_24dp, NexLanguage.strings.language) {
+            DashboardItem(
+                R.drawable.ic_globe_24dp,
+                NexLanguage.strings.language,
+                trailing = if (NexLanguage.current == NexLang.SI) "සිංහල" else "English"
+            ) {
                 showLanguagePicker = true
             }
             DashboardItem(
@@ -255,6 +276,7 @@ fun MainDrawerContent(
 private fun DashboardItem(
     @DrawableRes iconRes: Int,
     label: String,
+    trailing: String? = null,
     onClick: () -> Unit
 ) {
     Row(
@@ -264,8 +286,14 @@ private fun DashboardItem(
             .clip(RoundedCornerShape(16.dp))
             .background(nexGlass)
             .border(1.dp, nexGlassBorder, RoundedCornerShape(16.dp))
+            .semantics {
+                role = Role.Button
+                contentDescription = label
+                if (trailing != null) stateDescription = trailing
+            }
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -285,8 +313,21 @@ private fun DashboardItem(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = trailing,
+                style = MaterialTheme.typography.bodyMedium,
+                color = nexTeal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -305,6 +346,8 @@ internal fun OnlineUpdateDialog(
     var announcement by remember {
         mutableStateOf<AnnouncementManager.Announcement?>(null)
     }
+    var resultDismissed by remember { mutableStateOf(false) }
+    var cancelled by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val result = withContext(Dispatchers.IO) {
@@ -319,29 +362,47 @@ internal fun OnlineUpdateDialog(
                 LauncherManager.restartService(context)
             }
         }
+        if (cancelled) return@LaunchedEffect
         resultMessage = result.message
         // Manual Config Update also checks for a new announcement.
         val latest = withContext(Dispatchers.IO) {
             AnnouncementManager.fetchLatest(force = true)
         }
-        if (latest != null && AnnouncementManager.isUnseen(latest)) {
+        if (!cancelled && latest != null && AnnouncementManager.isUnseen(latest)) {
             announcement = latest
         }
     }
 
-    announcement?.let { item ->
+    // Announcement is queued behind this dialog, never stacked on it.
+    val pendingAnnouncement = announcement
+    if (resultDismissed && pendingAnnouncement != null) {
         AnnouncementDialog(
-            announcement = item,
-            onDismiss = {
-                AnnouncementManager.markSeen(item, context)
+            announcement = pendingAnnouncement,
+            onOk = {
+                AnnouncementManager.markSeen(pendingAnnouncement, context)
                 announcement = null
                 onAnnouncementSeen()
+                onDismiss()
+            },
+            onDismiss = {
+                // Outside-tap: not seen, bell keeps the badge.
+                announcement = null
+                onDismiss()
             }
         )
+        return
+    }
+    if (resultDismissed) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
     }
 
     AlertDialog(
-        onDismissRequest = { if (resultMessage != null) onDismiss() },
+        onDismissRequest = {
+            if (resultMessage != null) {
+                if (announcement != null) resultDismissed = true else onDismiss()
+            }
+        },
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = { Text(NexLanguage.strings.configUpdate) },
@@ -358,7 +419,18 @@ internal fun OnlineUpdateDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, enabled = resultMessage != null) { Text(NexLanguage.strings.ok) }
+            if (resultMessage == null) {
+                // Cancel actually closes; the fetch result is discarded
+                // and no announcement is queued from a cancelled run.
+                TextButton(onClick = {
+                    cancelled = true
+                    onDismiss()
+                }) { Text(NexLanguage.strings.cancel) }
+            } else {
+                TextButton(onClick = {
+                    if (announcement != null) resultDismissed = true else onDismiss()
+                }) { Text(NexLanguage.strings.ok) }
+            }
         }
     )
 }
@@ -368,9 +440,12 @@ internal fun OnlineUpdateDialog(
 @Composable
 internal fun AnnouncementDialog(
     announcement: AnnouncementManager.Announcement,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOk: () -> Unit = onDismiss
 ) {
     AlertDialog(
+        // Outside-tap/back dismisses WITHOUT marking seen (callers
+        // mark seen only in onOk).
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -379,9 +454,16 @@ internal fun AnnouncementDialog(
 announcement.title.ifBlank { NexLanguage.strings.announcement }
             )
         },
-        text = { Text(announcement.message) },
+        text = {
+            Text(
+                announcement.message,
+                modifier = Modifier
+                    .heightIn(max = 400.dp)
+                    .verticalScroll(rememberScrollState())
+            )
+        },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(NexLanguage.strings.ok) }
+            TextButton(onClick = onOk) { Text(NexLanguage.strings.ok) }
         }
     )
 }
@@ -413,11 +495,12 @@ internal fun AnnouncementsDialog(
     if (loaded && item != null) {
         AnnouncementDialog(
             announcement = item,
-            onDismiss = {
+            onOk = {
                 AnnouncementManager.markSeen(item, context)
                 onAnnouncementSeen()
                 onDismiss()
-            }
+            },
+            onDismiss = { onDismiss() }
         )
         return
     }
@@ -439,7 +522,11 @@ Text(NexLanguage.strings.noAnnouncement)
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, enabled = loaded) { Text(NexLanguage.strings.ok) }
+            if (!loaded) {
+                TextButton(onClick = onDismiss) { Text(NexLanguage.strings.cancel) }
+            } else {
+                TextButton(onClick = onDismiss) { Text(NexLanguage.strings.ok) }
+            }
         }
     )
 }

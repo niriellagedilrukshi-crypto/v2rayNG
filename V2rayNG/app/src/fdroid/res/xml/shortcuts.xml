@@ -3,10 +3,10 @@
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_qu_switch_24dp"
-        android:shortcutDisabledMessage="@string/app_widget_name"
+        android:shortcutDisabledMessage="@string/shortcut_switch_long"
         android:shortcutId="shortcuts_switch"
-        android:shortcutLongLabel="@string/app_widget_name"
-        android:shortcutShortLabel="@string/app_widget_name">
+        android:shortcutLongLabel="@string/shortcut_switch_long"
+        android:shortcutShortLabel="@string/shortcut_switch">
 
         <!--suppress AndroidDomInspection -->
         <intent
@@ -18,10 +18,10 @@
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_qu_start_24dp"
-        android:shortcutDisabledMessage="@string/acc_start"
+        android:shortcutDisabledMessage="@string/shortcut_connect"
         android:shortcutId="shortcuts_start"
-        android:shortcutLongLabel="@string/acc_start"
-        android:shortcutShortLabel="@string/acc_start">
+        android:shortcutLongLabel="@string/shortcut_connect_long"
+        android:shortcutShortLabel="@string/shortcut_connect">
 
         <!--suppress AndroidDomInspection -->
         <intent
@@ -33,10 +33,10 @@
     <shortcut
         android:enabled="true"
         android:icon="@drawable/ic_qu_stop_24dp"
-        android:shortcutDisabledMessage="@string/acc_stop"
+        android:shortcutDisabledMessage="@string/shortcut_disconnect"
         android:shortcutId="shortcuts_stop"
-        android:shortcutLongLabel="@string/acc_stop"
-        android:shortcutShortLabel="@string/acc_stop">
+        android:shortcutLongLabel="@string/shortcut_disconnect_long"
+        android:shortcutShortLabel="@string/shortcut_disconnect">
 
         <!--suppress AndroidDomInspection -->
         <intent

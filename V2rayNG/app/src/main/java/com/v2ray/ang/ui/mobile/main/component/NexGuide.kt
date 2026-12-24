@@ -14,11 +14,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,10 +54,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.v2ray.ang.ui.mobile.compose.verticalScrollbar
 import com.v2ray.ang.handler.NexLang
 import com.v2ray.ang.handler.NexLanguage
 import com.v2ray.ang.ui.mobile.compose.nexTeal
@@ -198,22 +206,37 @@ fun NexSpotlightTour(
                 )
             }
         }
-        // Explanation card: below the target when there is room, else above.
-        val cardEstPx = with(density) { 300.dp.toPx() }
+        // Explanation card: measured height, clamped inside the screen
+        // (status/nav insets respected), scrollable when it cannot fit.
+        var cardHeightPx by remember(step) { mutableIntStateOf(0) }
         val gapPx = with(density) { 16.dp.toPx() }
+        val topInsetPx = WindowInsets.statusBars.getTop(density).toFloat() + gapPx
+        val bottomInsetPx = WindowInsets.navigationBars.getBottom(density).toFloat() + gapPx
+        val cardEstPx = if (cardHeightPx > 0) cardHeightPx.toFloat()
+        else with(density) { 300.dp.toPx() }
+        val maxCardY = (maxH - bottomInsetPx - cardEstPx).coerceAtLeast(topInsetPx)
         val cardY = when {
-            hole == null -> (maxH - cardEstPx - gapPx).coerceAtLeast(gapPx)
-            hole.bottom + gapPx + cardEstPx <= maxH -> hole.bottom + gapPx
-            else -> (hole.top - gapPx - cardEstPx).coerceAtLeast(gapPx)
-        }
+            hole == null -> maxCardY
+            hole.bottom + gapPx + cardEstPx <= maxH - bottomInsetPx -> hole.bottom + gapPx
+            else -> hole.top - gapPx - cardEstPx
+        }.coerceIn(topInsetPx, maxCardY)
+        val tourScroll = rememberScrollState()
         Column(
             Modifier
                 .offset { IntOffset(0, cardY.roundToInt()) }
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
+                .onSizeChanged { cardHeightPx = it.height }
+                .heightIn(
+                    max = with(density) {
+                        (maxH - topInsetPx - bottomInsetPx).coerceAtLeast(0f).toDp()
+                    }
+                )
                 .clip(RoundedCornerShape(24.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .border(1.dp, nexTeal.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
+                .verticalScroll(tourScroll)
+                .verticalScrollbar(tourScroll)
                 .padding(18.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -250,40 +273,55 @@ fun NexSpotlightTour(
                 color = nexTextPrimary
             )
             Spacer(Modifier.height(14.dp))
-            // Next/Done full-width on its own line so it never squeezes
-            // or wraps; Skip/Back share the row below.
-            Button(
-                onClick = {
-                    if (step >= tourSteps.lastIndex) onFinish()
-                    else onStepChange(step + 1)
-                },
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = nexTeal,
-                    contentColor = Color(0xFF00332C)
-                ),
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) {
-                Text(
-                    if (step >= tourSteps.lastIndex) NexLanguage.strings.done
-                    else NexLanguage.strings.next,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+            // Back on the left, Next/Done on the right with a minimum
+            // width so it never wraps or squeezes; Skip stays reachable.
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(onClick = onFinish) {
-                    Text(NexLanguage.strings.skip, maxLines = 1, softWrap = false)
-                }
-                Spacer(Modifier.weight(1f))
                 if (step > 0) {
-                    TextButton(onClick = { onStepChange(step - 1) }) {
+                    TextButton(
+                        onClick = { onStepChange(step - 1) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
                         Text(NexLanguage.strings.back, maxLines = 1, softWrap = false)
                     }
+                } else {
+                    TextButton(
+                        onClick = onFinish,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(NexLanguage.strings.skip, maxLines = 1, softWrap = false)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = {
+                        if (step >= tourSteps.lastIndex) onFinish()
+                        else onStepChange(step + 1)
+                    },
+                    shape = RoundedCornerShape(50),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = nexTeal,
+                        contentColor = Color(0xFF00332C)
+                    ),
+                    modifier = Modifier.widthIn(min = 128.dp).height(52.dp)
+                ) {
+                    Text(
+                        if (step >= tourSteps.lastIndex) NexLanguage.strings.done
+                        else NexLanguage.strings.next,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+            if (step > 0) {
+                TextButton(
+                    onClick = onFinish,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(NexLanguage.strings.skip, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -298,8 +336,14 @@ fun NexSpotlightTour(
 @Composable
 fun NexGuideDialog(onDismiss: () -> Unit) {
     AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(26.dp),
+        // Outside-tap/back must not permanently dismiss the guide
+        // before it is completed; only Start finishes it.
+        onDismissRequest = { },
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
+        ),
+        shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
@@ -451,9 +495,16 @@ fun NexHelpDialog(
     onCheckUpdate: () -> Unit
 ) {
     var openProblem by remember { mutableIntStateOf(-1) }
+    val helpScroll = rememberScrollState()
+    LaunchedEffect(openProblem) {
+        if (openProblem >= 0) {
+            // Bring the expanded problem into view.
+            helpScroll.animateScrollTo(helpScroll.maxValue)
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Text(
@@ -467,7 +518,8 @@ fun NexHelpDialog(
             Column(
                 Modifier
                     .heightIn(max = 540.dp)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(helpScroll)
+                    .verticalScrollbar(helpScroll)
             ) {
                 GuideStep(
                     number = "1",
@@ -518,10 +570,17 @@ fun NexHelpDialog(
                                 nexTeal.copy(alpha = if (open) 0.5f else 0.22f),
                                 RoundedCornerShape(16.dp)
                             )
-                            .clickable { openProblem = if (open) -1 else index }
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Only the header toggles; tapping the steps or
+                        // the action button must not collapse the card.
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { openProblem = if (open) -1 else index }
+                        ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     NexLanguage.pick(problem.titleSi, problem.titleEn),
@@ -586,8 +645,8 @@ fun NexHelpDialog(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(8.dp))
-                PlayProtectNote()
+                // Play Protect note lives in the wizard problem above
+                // (and the first-open guide) - not repeated here.
             }
         },
         confirmButton = {
@@ -641,10 +700,19 @@ private fun GuideStep(number: String, text: String) {
  * Option labels stay in their own language so either user can read them.
  */
 @Composable
-fun NexLanguagePickerDialog(onPicked: (NexLang) -> Unit) {
+fun NexLanguagePickerDialog(
+    onPicked: (NexLang) -> Unit,
+    firstOpen: Boolean = true,
+    onClose: () -> Unit = {}
+) {
+    val hasChosen = NexLanguage.hasChosen()
     AlertDialog(
-        onDismissRequest = { },
-        shape = RoundedCornerShape(26.dp),
+        onDismissRequest = { if (!firstOpen) onClose() },
+        properties = DialogProperties(
+            dismissOnBackPress = !firstOpen,
+            dismissOnClickOutside = !firstOpen
+        ),
+        shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         title = {
             Column {
@@ -667,16 +735,19 @@ fun NexLanguagePickerDialog(onPicked: (NexLang) -> Unit) {
                     NexLang.SI to "සිංහල",
                     NexLang.EN to "English"
                 ).forEach { (lang, label) ->
+                    val isCurrent = hasChosen && NexLanguage.current == lang
                     Button(
                         onClick = { onPicked(lang) },
                         shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (NexLanguage.current == lang) {
+                            // Neither option is pre-highlighted before
+                            // the first choice.
+                            containerColor = if (isCurrent) {
                                 nexTeal
                             } else {
                                 nexTeal.copy(alpha = 0.18f)
                             },
-                            contentColor = if (NexLanguage.current == lang) {
+                            contentColor = if (isCurrent) {
                                 Color(0xFF00332C)
                             } else {
                                 nexTextPrimary
@@ -684,12 +755,27 @@ fun NexLanguagePickerDialog(onPicked: (NexLang) -> Unit) {
                         ),
                         modifier = Modifier.fillMaxWidth().height(54.dp)
                     ) {
-                        Text(label, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (isCurrent) "\u2713 $label" else label,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
                 }
             }
         },
-        confirmButton = { }
+        confirmButton = { },
+        dismissButton = if (!firstOpen) {
+            {
+                TextButton(
+                    onClick = onClose,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(NexLanguage.strings.close, maxLines = 1, softWrap = false)
+                }
+            }
+        } else null
     )
 }

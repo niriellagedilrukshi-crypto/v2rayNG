@@ -21,7 +21,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
@@ -67,7 +71,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -128,7 +139,11 @@ fun MainScreen(
     }
     val networkTab = if (networkTabChoice >= 0) networkTabChoice else if (recommendedGuids.isNotEmpty()) 0 else 1
     var showNetworkList by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showNetworkList) { showNetworkList = false }
+    val closeNetworkList = {
+        showNetworkList = false
+        onAction(MainAction.Search(""))
+    }
+    BackHandler(enabled = showNetworkList) { closeNetworkList() }
     val selectedProfile = remember(selectedGuid, groups) {
         selectedGuid?.let { MmkvManager.decodeServerConfig(it) }
     }
@@ -162,7 +177,7 @@ fun MainScreen(
         when {
             version.isNullOrBlank() && updatedAt <= 0L -> "Config: \u2014"
             updatedAt > 0L -> {
-                val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                 NexLanguage.strings.configUpdated.format(
                     version?.takeIf { it.isNotBlank() } ?: "\u2014",
                     fmt.format(java.util.Date(updatedAt))
@@ -235,6 +250,7 @@ fun MainScreen(
         mutableStateOf(AnnouncementManager.hasUnseenCached())
     }
     var showAnnouncements by remember { mutableStateOf(false) }
+    var showOnlineUpdateInfo by remember { mutableStateOf(false) }
     // Update popups, queued behind the announcement popup:
     // announcement first, then app update, then config update.
     var appUpdate by remember { mutableStateOf<CheckUpdateResult?>(null) }
@@ -338,11 +354,18 @@ fun MainScreen(
         }
         refreshAnnouncementBadge()
     }
-    if (!tourActive && !showLanguagePicker) announcement?.let { item ->
+    if (!tourActive && !showLanguagePicker && !showAnnouncements &&
+        !showOnlineUpdateInfo
+    ) announcement?.let { item ->
         AnnouncementDialog(
             announcement = item,
-            onDismiss = {
+            onOk = {
                 AnnouncementManager.markSeen(item, context)
+                announcement = null
+                refreshAnnouncementBadge()
+            },
+            onDismiss = {
+                // Outside-tap: not marked seen.
                 announcement = null
                 refreshAnnouncementBadge()
             }
@@ -354,9 +377,8 @@ fun MainScreen(
             onAnnouncementSeen = refreshAnnouncementBadge
         )
     }
-    var showOnlineUpdateInfo by remember { mutableStateOf(false) }
     // App update popup (queued behind any announcement).
-    if (announcement == null && !tourActive) {
+    if (announcement == null && !tourActive && !showAnnouncements && !showOnlineUpdateInfo) {
         appUpdate?.let { update ->
             AlertDialog(
                 onDismissRequest = {
@@ -384,13 +406,13 @@ fun MainScreen(
                     TextButton(onClick = {
                         UpdateCheckerManager.snoozeAppUpdate(update.latestBuild)
                         appUpdate = null
-                    }) { Text(NexLanguage.strings.later) }
+                    }) { Text(NexLanguage.strings.laterTomorrow) }
                 }
             )
         }
     }
     // Config update popup (queued behind announcement + app update).
-    if (announcement == null && appUpdate == null && !tourActive) {
+    if (announcement == null && appUpdate == null && !tourActive && !showAnnouncements && !showOnlineUpdateInfo) {
         configUpdateVersion?.let { version ->
             AlertDialog(
                 onDismissRequest = {
@@ -417,7 +439,7 @@ fun MainScreen(
                     TextButton(onClick = {
                         OnlineUpdateManager.snoozeConfigUpdate(version)
                         configUpdateVersion = null
-                    }) { Text(NexLanguage.strings.later) }
+                    }) { Text(NexLanguage.strings.laterTomorrow) }
                 }
             )
         }
@@ -550,6 +572,7 @@ fun MainScreen(
                         showSearch = false
                     },
                     onSearchToggle = { show: Boolean -> showSearch = show },
+                    actionsEnabled = !showNetworkList,
                     onMenuClick = { scope.launch { drawerState.open() } },
                     menuButtonModifier = tourTarget(NexTourTarget.MENU),
                     bellButtonModifier = tourTarget(NexTourTarget.BELL),
@@ -619,18 +642,20 @@ fun MainScreen(
                             // below the top bar instead of sliding under it
                             // (which clipped the Config Update button).
                             .padding(innerPadding)
+                            .imePadding()
                             .background(Color.Black.copy(alpha = 0.6f))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
-                            ) { showNetworkList = false }
+                            ) { closeNetworkList() }
                     ) {
                         Column(
                             modifier = Modifier
                                 .align(Alignment.Center)
+                                .widthIn(max = 560.dp)
                                 .fillMaxWidth()
-                                .fillMaxHeight(0.96f)
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .fillMaxHeight(0.94f)
+                                .padding(horizontal = 16.dp, vertical = 16.dp)
                                 .clip(RoundedCornerShape(28.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                 .border(
@@ -642,8 +667,40 @@ fun MainScreen(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
                                 ) { }
-                                .padding(horizontal = 16.dp, vertical = 16.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
+                            // Drag handle: drag down to dismiss the sheet.
+                            var dragTotal by remember { mutableStateOf(0f) }
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .semantics {
+                                        contentDescription =
+                                            NexLanguage.strings.dragToClose
+                                    }
+                                    .pointerInput(Unit) {
+                                        detectVerticalDragGestures(
+                                            onDragStart = { dragTotal = 0f },
+                                            onDragEnd = {
+                                                if (dragTotal > 120f) closeNetworkList()
+                                                dragTotal = 0f
+                                            },
+                                            onVerticalDrag = { _, amount ->
+                                                dragTotal += amount
+                                            }
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    Modifier
+                                        .width(44.dp)
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color.White.copy(alpha = 0.35f))
+                                )
+                            }
                             Row(
                                 Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -652,11 +709,14 @@ fun MainScreen(
                                     NexLanguage.strings.network,
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Button(
                                     onClick = { showOnlineUpdateInfo = true },
-                                    modifier = tourTarget(NexTourTarget.CONFIG_UPDATE),
+                                    modifier = tourTarget(NexTourTarget.CONFIG_UPDATE)
+                                        .heightIn(min = 48.dp),
                                     enabled = !showOnlineUpdateInfo,
                                     shape = RoundedCornerShape(50),
                                     colors = ButtonDefaults.buttonColors(
@@ -679,12 +739,15 @@ fun MainScreen(
                                     }
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        if (showOnlineUpdateInfo) NexLanguage.strings.updating else "Config Update",
-                                        maxLines = 1
+                                        if (showOnlineUpdateInfo) NexLanguage.strings.updating
+                                        else NexLanguage.strings.configUpdate,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        softWrap = false
                                     )
                                 }
                                 Spacer(Modifier.width(4.dp))
-                                IconButton(onClick = { showNetworkList = false }) {
+                                IconButton(onClick = { closeNetworkList() }) {
                                     Icon(painterResource(R.drawable.ic_close_24dp), contentDescription = NexLanguage.strings.close)
                                 }
                             }
@@ -698,13 +761,41 @@ fun MainScreen(
                                 modifier = Modifier.padding(start = 4.dp, top = 2.dp)
                             )
                             Spacer(Modifier.height(10.dp))
+                            val keyboardController = LocalSoftwareKeyboardController.current
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { onAction(MainAction.Search(it)) },
-                                placeholder = { Text(NexLanguage.strings.searchNetworkName) },
-                                trailingIcon = {
-                                    Icon(painterResource(R.drawable.ic_search_24dp), contentDescription = null)
+                                placeholder = {
+                                    Text(
+                                        NexLanguage.strings.searchNetworkName,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 },
+                                trailingIcon = {
+                                    if (searchQuery.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { onAction(MainAction.Search("")) }
+                                        ) {
+                                            Icon(
+                                                painterResource(R.drawable.ic_close_24dp),
+                                                contentDescription =
+                                                    NexLanguage.strings.clearSearch
+                                            )
+                                        }
+                                    } else {
+                                        Icon(
+                                            painterResource(R.drawable.ic_search_24dp),
+                                            contentDescription = null
+                                        )
+                                    }
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    imeAction = ImeAction.Search
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = { keyboardController?.hide() }
+                                ),
                                 singleLine = true,
                                 shape = RoundedCornerShape(18.dp),
                                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
@@ -739,8 +830,9 @@ fun MainScreen(
                                                 if (tabSelected) MaterialTheme.colorScheme.primary
                                                 else Color.Transparent
                                             )
+                                            .heightIn(min = 48.dp)
                                             .clickable { networkTabChoice = index }
-                                            .padding(vertical = 9.dp),
+                                            .padding(vertical = 12.dp, horizontal = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -752,7 +844,9 @@ fun MainScreen(
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -760,7 +854,8 @@ fun MainScreen(
                             Spacer(Modifier.height(12.dp))
                             if (groups.isEmpty()) {
                                 Box(
-                                    Modifier.fillMaxSize(),
+                                    Modifier.weight(1f).fillMaxWidth()
+                                        .padding(horizontal = 24.dp, vertical = 24.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -778,16 +873,18 @@ fun MainScreen(
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Text(
-                                            NexLanguage.strings.tapConfigUpdateToGetConfigs,
+                                            if (isLoading) NexLanguage.strings.loading
+                                            else NexLanguage.strings.tapConfigUpdateToGetConfigs,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                         )
                                     }
                                 }
                             } else {
                                 HorizontalPager(
                                     state = pagerState,
-                                    modifier = Modifier.fillMaxSize(),
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
                                     userScrollEnabled = true,
                                     beyondViewportPageCount = 1,
                                     key = { page -> groups.getOrNull(page)?.id ?: "group-page-$page" }
@@ -809,6 +906,29 @@ fun MainScreen(
                                         onRemoveServer = removeServer,
                                         contentPadding = PaddingValues(top = 2.dp, bottom = 12.dp)
                                     )
+                                }
+                                if (groups.size > 1) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        groups.indices.forEach { i ->
+                                            Box(
+                                                Modifier
+                                                    .size(if (i == pagerState.currentPage) 9.dp else 7.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(
+                                                        if (i == pagerState.currentPage) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            Color.White.copy(alpha = 0.3f)
+                                                        }
+                                                    )
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                        }
+                                    }
                                 }
                             }
                         }
