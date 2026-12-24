@@ -91,9 +91,7 @@
     <string name="acc_add_subscription">Subscription එකක් දාන්න</string>
     <string name="acc_download_file">File download කරන්න</string>
     <string name="acc_qr_code">QR code එක</string>
-    <string name="acc_clear_log">වාර්තාව මකන්න</string>
-    <string name="acc_share_log">වාර්තාව share කරන්න</string>
-    <string name="acc_remove">අයින් කරන්න</string>
+            <string name="acc_remove">අයින් කරන්න</string>
     <string name="acc_edit">Edit කරන්න</string>
     <string name="acc_delete">මකන්න</string>
     <string name="acc_save">Save කරන්න</string>
